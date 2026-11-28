@@ -421,7 +421,7 @@ const CoverPhoto = (() => {
       const box = document.createElement('div'); box.id = 'cph';
       box.innerHTML = `<h2>Change cover</h2><p></p>
         ${typeof bookFrameHTML === 'function' ? `<div class="bk cph-cur">${bookFrameHTML()}</div>` : ''}
-        <button class="cph-ch" data-a="fix">${ICON_FIX}<span><b>Fix this cover</b><small>Straighten the current picture, crop it, make it lighter</small></span></button>
+        ${curURL ? `<button class="cph-ch" data-a="fix">${ICON_FIX}<span><b>Fix this cover</b><small>Straighten the current picture, crop it, make it lighter</small></span></button>` : ''}
         <button class="cph-ch" data-a="new">${ICON_CAM}<span><b>New photo</b><small>Take a photo or choose one from your library</small></span></button>
         <div class="cph-fill"></div><div class="cph-row"><button class="no">Cancel</button></div>`;
       box.querySelector('p').textContent = title || '';
@@ -445,6 +445,12 @@ const CoverPhoto = (() => {
       if (!a) return null;
       // fix: look for a cover inside the picture (a photo at an angle); if none is clearly smaller, start on its edges
       if (a === 'fix') return edit(current.blob, 'full');
+    }
+    else {
+      // the tap that opened this is used up (waited for the saved/web cover): iPhone then blocks the photo
+      // picker, so show the chooser first — its button is a fresh tap
+      const ua = navigator.userActivation;
+      if (!ua || !ua.isActive) { const a = await chooser('', title); if (!a) return null; }
     }
     const f = await chooseFile(); if (!f) return null;
     return edit(f, 'detect');

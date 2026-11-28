@@ -5,7 +5,7 @@
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="book-49">
+<meta name="app-version" content="book-50">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -287,7 +287,7 @@ function render(){
     let bl=newCover;
     if(!bl&&!dropOwn){try{bl=await Store.getCoverBlob(id)}catch(e){}}
     const web=dropOwn?(real.webCover||''):(real.cover&&!Store.isOwn(real.cover)?real.cover:'');
-    if(!bl&&web){try{const r=await fetch(web,{mode:'cors'});if(r.ok)bl=await r.blob()}catch(e){}}
+    if(!bl&&web){try{const r=await fetch(web,{mode:'cors',signal:AbortSignal.timeout?AbortSignal.timeout(4000):undefined});if(r.ok)bl=await r.blob()}catch(e){}}
     const own=!!newCover||(!dropOwn&&Store.isOwn(real.cover));
     const blob=await CoverPhoto.change(bl?{blob:bl,own}:null,draft.title);if(!blob)return;
     newCover=blob;dropOwn=false;if(newCoverURL)URL.revokeObjectURL(newCoverURL);newCoverURL=URL.createObjectURL(blob);render();
