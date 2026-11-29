@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
+<style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}html.intro-on{background:radial-gradient(52.6% 95.7% at 50% 46%,#faf7ff,#beb0dc) #faf7ff;min-height:100vh}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0e0416">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="home-125">
+<meta name="app-version" content="home-126">
 <script>try{document.documentElement.classList.add(sessionStorage.getItem('intro.shown')==='1'?'back':'intro-on')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <link rel="preload" as="image" href="img/frame.webp" fetchpriority="high">
@@ -77,7 +77,7 @@
 </style>
 </head>
 <body>
-<div id="intro" aria-hidden="true"><canvas></canvas></div>
+<div id="intro" class="mist" aria-hidden="true"><canvas></canvas></div>
 <script src="intro.js"></script>
 <div id="stage">
   <canvas id="sky"></canvas>

@@ -8,6 +8,26 @@
   document.documentElement.classList.add('intro-on');
   const cv=ov.querySelector('canvas'),c=cv.getContext('2d'),D=Math.min(devicePixelRatio||1,2);
   let W=0,H=0;const size=()=>{W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;c.setTransform(D,0,0,D,0,0)};size();addEventListener('resize',size);
+  /* pale moonlit mist first: same as the launch image + first paint (#intro.mist, html.intro-on), so iOS's
+     white launch flash blends in; it then parts from the centre into the dark before the words */
+  const MIST=1.1,mS=performance.now(),mg=document.createElement('canvas'),mk=document.createElement('canvas'),mx=mk.getContext('2d'),gx=mg.getContext('2d');let mN=null,begun=0;
+  function mistGrad(x,w,h){const g=x.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,'#faf7ff');g.addColorStop(1,'#beb0dc');x.save();x.translate(w/2,h*.46);x.scale(w*.526,h*.957);x.fillStyle=g;x.fillRect(-2,-2,4,4);x.restore()}
+  function mistNoise(mw,mh){const oct=(gw,a)=>{const gh=Math.ceil(gw*mh/mw)+2,g=Array.from({length:(gw+2)*gh},Math.random),f=[];
+      for(let y=0;y<mh;y++)for(let x=0;x<mw;x++){let u=x/mw*gw,v=y/mh*(gh-2),i=u|0,j=v|0;u-=i;v-=j;u=u*u*(3-2*u);v=v*v*(3-2*v);const R=k=>g[k];const w2=gw+2;
+        f.push(a*((R(j*w2+i)*(1-u)+R(j*w2+i+1)*u)*(1-v)+(R((j+1)*w2+i)*(1-u)+R((j+1)*w2+i+1)*u)*v))}return f};
+    const A=oct(4,.65),B=oct(9,.35),N=A.map((v,i)=>v+B[i]);let lo=Math.min(...N),hi=Math.max(...N);
+    return N.map((v,i)=>{const x=i%mw,y=i/mw|0;return[(v-lo)/(hi-lo),Math.hypot((x+.5)/mw-.5,((y+.5)/mh-.46)*.55)]})}
+  function mistDraw(now){
+    const p=(now-mS)/1000/SLOW/MIST;if(p>=1){ov.classList.remove('mist');return false}
+    const mw=48,mh=Math.round(48*H/W);if(!mN||mk.height!==mh){mk.width=mw;mk.height=mh;mN=mistNoise(mw,mh)}
+    const id=mx.createImageData(mw,mh),d=id.data;let a=mN.map(([n,r])=>Math.max(0,Math.min(1,(n-(p*1.5-.5+(.5-r)*.6*p))/.35))*(1-p*p));
+    for(let k=0;k<2;k++)a=a.map((_,i)=>{const x=i%mw,y=i/mw|0;let t=0,m=0;for(let j=-1;j<2;j++)for(let q=-1;q<2;q++){const X=x+q,Y=y+j;if(X>=0&&Y>=0&&X<mw&&Y<mh){t+=a[Y*mw+X];m++}}return t/m});   // soften the edges
+    for(let i=0;i<a.length;i++)d[i*4+3]=a[i]*255;
+    mx.putImageData(id,0,0);
+    const gw=Math.ceil(W/2),gh=Math.ceil(H/2);if(mg.width!==gw||mg.height!==gh){mg.width=gw;mg.height=gh}
+    gx.globalCompositeOperation='source-over';gx.clearRect(0,0,gw,gh);gx.imageSmoothingEnabled=true;gx.imageSmoothingQuality='high';gx.drawImage(mk,0,0,gw,gh);
+    gx.globalCompositeOperation='source-in';mistGrad(gx,gw,gh);gx.globalCompositeOperation='source-over';
+    c.drawImage(mg,0,0,W,H);ov.classList.remove('mist');return true}
   // words: last saved copy straight away; the file is checked quickly and remembered for next time
   const parse=t=>t.split(/\r?\n/).map(w=>w.trim()).filter(Boolean).slice(0,6);
   let words=null;try{words=JSON.parse(localStorage.getItem('intro.words')||'null')}catch(e){}
@@ -51,15 +71,16 @@
   }
   /* #slowintro in the address = test hook, plays 6x slower */
   const STEP=1.0,FORM=.6,HOLD=.3,SLOW=location.hash==='#slowintro'?6:1;let seq=[],t0=0,last=0,endAt=null,started=performance.now(),sparks=[];
-  function begin(list){seq=list.map((w,i)=>({w,s:i*STEP,data:null,dx:(i%2?1:-1)*W*(.02+Math.random()*.045),dy:(i%2?-1:1)*H*(.025+Math.random()*.045),rot:(i%2?1:-1)*(5+Math.random()*6)*Math.PI/180}));t0=performance.now();last=t0;requestAnimationFrame(frame)}
+  (function mloop(now){if(begun)return;c.clearRect(0,0,W,H);if(mistDraw(now))requestAnimationFrame(mloop)})(performance.now());
+  function begin(list){seq=list.map((w,i)=>({w,s:i*STEP,data:null,dx:(i%2?1:-1)*W*(.02+Math.random()*.045),dy:(i%2?-1:1)*H*(.025+Math.random()*.045),rot:(i%2?1:-1)*(5+Math.random()*6)*Math.PI/180}));last=performance.now();t0=Math.max(last,mS+MIST*SLOW*1000);begun=1;requestAnimationFrame(frame)}
   function puff(n,fs,it){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=(70+Math.random()*170)*fs/64,ox=(Math.random()-.5)*fs*2.6,oy=(Math.random()-.5)*fs*.6;
     sparks.push({x:it.dx+ox*Math.cos(it.rot),y:it.dy+ox*Math.sin(it.rot)+oy,vx:Math.cos(a)*v,vy:Math.sin(a)*v-12,a:.9,r:(.7+Math.random()*1.1)*fs/64})}}
   function frame(now){
     const dt=Math.min(.05,(now-last)/1000)/SLOW;last=now;const T=(now-t0)/1000/SLOW;
     const ready=document.documentElement.classList.contains('ready'),lastI=seq.length-1;
     // the last word holds until Home is ready (with a hard limit), then floats away over Home
-    if(endAt===null&&T>=seq[lastI].s+FORM+HOLD-.1&&(ready||(now-started)/1000/SLOW>4))endAt=T;
-    c.clearRect(0,0,W,H);
+    if(endAt===null&&T>=seq[lastI].s+FORM+HOLD-.1&&(ready||(now-started)/1000/SLOW>5))endAt=T;
+    c.clearRect(0,0,W,H);mistDraw(now);
     for(let i=0;i<seq.length;i++){
       const it=seq[i];if(T<it.s)continue;
       if(!it.data)it.data=wisps(it.w,i===lastI?2:1);   // the last word (boo) is 2x bigger
