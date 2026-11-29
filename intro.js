@@ -9,7 +9,7 @@
   if(seen||matchMedia('(prefers-reduced-motion: reduce)').matches){ov.remove();root.classList.remove('intro-on');return}
   root.classList.add('intro-on');
 
-  const CFG={mistClearDur:3.9,wispFuzz:1.0,
+  const CFG={mistClearDur:3.9,wispFuzz:0.85,
     words:[{start:1.5,grow:.3,hold:.1,fade:1.0},{start:2.5,grow:.3,hold:.1,fade:1.0}],
     last:{gap:.9,grow:.3,hold:.2,fade:1.1},maxEnd:5.5};   // last word starts .9 s after the one before; holds until Home is ready, at most until 5.5 s
   const LAYOUT=[
