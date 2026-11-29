@@ -81,10 +81,10 @@
     return {pts,fs,halo:hc};
   }
   /* #slowintro in the address = test hook, plays 6x slower */
-  const BEAT=.5,FORM=1.2,DA=.28,SLOW=location.hash==='#slowintro'?6:1;let seq=[],t0=0,last=0,endAt=null,started=performance.now(),sparks=[];
+  const BEAT=.5,FORM=1.2,DA=.28,   /* the last word (DA!) waits .85 s after the one before bursts, so they never overlap */SLOW=location.hash==='#slowintro'?6:1;let seq=[],t0=0,last=0,endAt=null,started=performance.now(),sparks=[];
   (function mloop(now){if(begun)return;c.clearRect(0,0,W,H);if(mistDraw(now))requestAnimationFrame(mloop)})(performance.now());
   function begin(list){const fin=i=>i===list.length-1&&i>0;   // rhythm da-da-da, da-da-da, DA!: a word every 3 beats, the last one punches in on the beat
-    seq=list.map((w,i)=>({w,s:i*3*BEAT-(fin(i)?DA:0),f:fin(i)?DA:FORM,da:fin(i),data:null,dx:(i%2?1:-1)*W*(.02+Math.random()*.045),dy:(i%2?-1:1)*H*(.025+Math.random()*.045),rot:(i%2?1:-1)*(5+Math.random()*6)*Math.PI/180}));last=performance.now();t0=Math.max(last,mS+WORDS_AT*SLOW*1000);begun=1;requestAnimationFrame(frame)}
+    seq=list.map((w,i)=>({w,s:i*3*BEAT+(fin(i)?.85:0),f:fin(i)?DA:FORM,da:fin(i),data:null,dx:(i%2?1:-1)*W*(.02+Math.random()*.045),dy:(i%2?-1:1)*H*(.025+Math.random()*.045),rot:(i%2?1:-1)*(5+Math.random()*6)*Math.PI/180}));last=performance.now();t0=Math.max(last,mS+WORDS_AT*SLOW*1000);begun=1;requestAnimationFrame(frame)}
   function puff(n,fs,it){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=(70+Math.random()*170)*fs/64,ox=(Math.random()-.5)*fs*2.6,oy=(Math.random()-.5)*fs*.6;
     sparks.push({x:it.dx+ox*Math.cos(it.rot),y:it.dy+ox*Math.sin(it.rot)+oy,vx:Math.cos(a)*v,vy:Math.sin(a)*v-12,a:.9,r:(.7+Math.random()*1.1)*fs/64})}}
   function frame(now){
