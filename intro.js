@@ -81,34 +81,36 @@
     return {pts,fs,halo:hc};
   }
   /* #slowintro in the address = test hook, plays 6x slower */
-  const STEP=1.75,FORM=1.5,HOLD=.25,SLOW=location.hash==='#slowintro'?6:1;let seq=[],t0=0,last=0,endAt=null,started=performance.now(),sparks=[];
+  const BEAT=.5,FORM=1.2,DA=.28,SLOW=location.hash==='#slowintro'?6:1;let seq=[],t0=0,last=0,endAt=null,started=performance.now(),sparks=[];
   (function mloop(now){if(begun)return;c.clearRect(0,0,W,H);if(mistDraw(now))requestAnimationFrame(mloop)})(performance.now());
-  function begin(list){seq=list.map((w,i)=>({w,s:i*STEP,data:null,dx:(i%2?1:-1)*W*(.02+Math.random()*.045),dy:(i%2?-1:1)*H*(.025+Math.random()*.045),rot:(i%2?1:-1)*(5+Math.random()*6)*Math.PI/180}));last=performance.now();t0=Math.max(last,mS+WORDS_AT*SLOW*1000);begun=1;requestAnimationFrame(frame)}
+  function begin(list){const fin=i=>i===list.length-1&&i>0;   // rhythm da-da-da, da-da-da, DA!: a word every 3 beats, the last one punches in on the beat
+    seq=list.map((w,i)=>({w,s:i*3*BEAT-(fin(i)?DA:0),f:fin(i)?DA:FORM,da:fin(i),data:null,dx:(i%2?1:-1)*W*(.02+Math.random()*.045),dy:(i%2?-1:1)*H*(.025+Math.random()*.045),rot:(i%2?1:-1)*(5+Math.random()*6)*Math.PI/180}));last=performance.now();t0=Math.max(last,mS+WORDS_AT*SLOW*1000);begun=1;requestAnimationFrame(frame)}
   function puff(n,fs,it){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=(70+Math.random()*170)*fs/64,ox=(Math.random()-.5)*fs*2.6,oy=(Math.random()-.5)*fs*.6;
     sparks.push({x:it.dx+ox*Math.cos(it.rot),y:it.dy+ox*Math.sin(it.rot)+oy,vx:Math.cos(a)*v,vy:Math.sin(a)*v-12,a:.9,r:(.7+Math.random()*1.1)*fs/64})}}
   function frame(now){
     const dt=Math.min(.05,(now-last)/1000)/SLOW;last=now;const T=(now-t0)/1000/SLOW;
     const ready=document.documentElement.classList.contains('ready'),lastI=seq.length-1;
     // the last word holds until Home is ready (with a hard limit), then floats away over Home
-    if(endAt===null&&T>=seq[lastI].s+FORM+HOLD-.1&&(ready||(now-started)/1000/SLOW>5))endAt=T;
+    if(endAt===null&&T>=seq[lastI].s+seq[lastI].f+.6&&(ready||(now-started)/1000/SLOW>5))endAt=T;
     c.clearRect(0,0,W,H);mistDraw(now);
     for(let i=0;i<seq.length;i++){
       const it=seq[i];if(T<it.s)continue;
       if(!it.data)it.data=wisps(it.w,i===lastI?2:1);   // the last word (boo) is 2x bigger
       const D=it.data,u=D.fs/64,lt=T-it.s;
-      const dis=i===lastI?(endAt===null?null:endAt-it.s):FORM+HOLD-.1;    // start floating away just before the next word
-      const kw=dis===null||lt<dis?0:lt-dis,form=Math.min(1,lt/FORM);
+      const dis=i===lastI?(endAt===null?null:endAt-it.s):3*BEAT;    // float away on the beat the next word lands
+      const kw=dis===null||lt<dis?0:lt-dis,form=Math.min(1,lt/it.f);
       if(kw>0&&!it.puffed){it.puffed=1;puff(40,D.fs,it)}                 // the little sparkle burst as it goes out in a puff
       c.save();c.translate(W/2+it.dx,H*.46+it.dy);c.rotate(it.rot);
+      if(it.da){const z=lt<it.f?.7+.44*(lt/it.f)**2:1+.14*Math.exp(-(lt-it.f)*7)*Math.cos((lt-it.f)*16);c.scale(z,z)}   // DA!: punches in, overshoots, settles
       // hazy glow behind the specks
-      const ha=Math.min(1,lt/FORM)**2*Math.max(0,1-kw/.7)*.12+(kw>0&&kw<.28?Math.sin(kw/.28*Math.PI)*.5:0);   // + soft flash as it puffs out
+      const ha=(it.da?Math.max(0,1-Math.abs(lt-it.f)/.25)*.45:0)+Math.min(1,lt/it.f)**2*Math.max(0,1-kw/.7)*.12+(kw>0&&kw<.28?Math.sin(kw/.28*Math.PI)*.5:0);   // + soft flash as it puffs out
       if(ha>.01){c.globalAlpha=ha;c.drawImage(D.halo,-D.halo.width/2,-D.halo.height/2)}
       for(const q of D.pts){
-        const uq=Math.max(0,Math.min(1,(lt-q.d*FORM*.3)/(FORM*.7))),e=uq*uq*(3-2*uq),gq=(1-e)*(1-e);   // out of thin air: each puff starts as a big faint wisp on the spot and slowly condenses into the word
+        const uq=Math.max(0,Math.min(1,(lt-q.d*it.f*.3)/(it.f*.7))),e=uq*uq*(3-2*uq),gq=(1-e)*(1-e);   // out of thin air: each puff starts as a big faint wisp on the spot and slowly condenses into the word
         const k=Math.max(0,kw-q.d*.12);                                                // ... and goes out in a puff, nearly all at once
         if(k>0){const f=Math.exp(-k*4.5);q.dx+=q.bx*f*dt;q.dy+=q.by*f*dt;                 // burst outward, slowing quickly
           q.dy+=dt*q.vy*k*1.4;q.dx+=dt*(q.vx*k+Math.sin(T*1.8+q.p+q.y*.06/u)*(3+k*8)*u)}   // then drift like the ghost's Boo
-        const wob=Math.sin(T*1.9+q.p)*D.fs*.016,lift=-Math.max(0,lt-FORM*.6)*D.fs*.05*(.5+q.d);   // keeps drifting gently, like the ghost's Boo
+        const wob=Math.sin(T*1.9+q.p)*D.fs*.016,lift=-Math.max(0,lt-it.f*.6)*D.fs*.05*(.5+q.d);   // keeps drifting gently, like the ghost's Boo
         const a=e*Math.sqrt(e)*(k>0?(k<.07?1+k/.07*.5:1.5*Math.max(0,1-(k-.07)/.62))/(1+k*1.8):1);if(a<=.01)continue;   // brief brightening, then fade
         const r=q.r*(1+k*2.6+gq*2.2)*(k>0?3.1:2.4);      // smaller while the word is shown (open holes), puffier as it bursts
         c.globalAlpha=.42*a;c.drawImage(dot,q.x+q.dx+wob-r,q.y+q.dy+lift-r,r*2,r*2);
