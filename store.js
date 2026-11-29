@@ -192,8 +192,8 @@ const Store = (() => {
   async function getCoverBlob(id) { const db = await open(); return tx(db, 'covers', 'readonly', t => req(t.objectStore('covers').get(id))); }
   const release = forget;   // lists: free the memory of a cover scrolled far away
 
-  /* every saved cover (download or her photo): fits 400 × 600, JPEG .75, proportions kept; frame colour picked once here */
-  const CW = 400, CH = 600, CQ = .75;
+  /* every saved cover (download or her photo): fits 400 × 600, JPEG .75 (lower down to .5 to stay ≤ 50 KB), proportions kept; frame colour picked once here */
+  const CW = 400, CH = 600, CQ = .75, CAP = 50 * 1024;
   async function prepCover(blob) {
     const im = await createImageBitmap(blob);
     try {
@@ -202,8 +202,11 @@ const Store = (() => {
       const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
       const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height);
       let color = null; try { color = typeof coverColor === 'function' ? coverColor(c) : null; } catch (e) {}
-      // already the right size and light (her straightened photo): keep it, no second JPEG pass
-      const out = k === 1 && blob.type === 'image/jpeg' && blob.size < 80 * 1024 ? blob : await new Promise(r => c.toBlob(r, 'image/jpeg', CQ));
+      // already the right size and light: keep it, no second JPEG pass
+      if (k === 1 && blob.type === 'image/jpeg' && blob.size <= CAP) return { blob, color };
+      // .75 first; grainy camera photos come out heavy → a little lower quality until it fits 50 KB (never below .5)
+      let out = null;
+      for (const q of [CQ, .65, .55, .5]) { const b = await new Promise(r => c.toBlob(r, 'image/jpeg', q)); if (b) out = b; if (out && out.size <= CAP) break; }
       return out ? { blob: out, color } : null;
     } finally { if (im.close) im.close(); }
   }
