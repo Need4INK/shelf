@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="backup-30">
+<meta name="app-version" content="backup-31">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -117,7 +117,7 @@ body{padding:0}
   <h2>Restore a backup</h2>
   <p>Adds the books from a backup file. Books you already have stay as they are.</p>
   <label class="btn" for="importFile">Restore backup</label>
-  <input type="file" id="importFile" accept=".zip,application/zip,application/x-zip-compressed,application/json,.json" class="hidden">
+  <input type="file" id="importFile" accept=".zip,application/zip,application/x-zip-compressed" class="hidden">
   <p class="last" id="lastRestore"></p>
 </div>
 <div class="status" id="status"></div>
@@ -152,7 +152,7 @@ const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'im
 const bytes = async b => new Uint8Array(await b.arrayBuffer());
 $('exportBtn').onclick = async () => {
   // one .zip: backup.json (the books + the list of removed books, so restoring an older backup never brings removed books back)
-  // + covers/<book id>.jpg for every cover on the phone, so a restore needs no internet
+  // + covers/<book id>.jpg for every book's saved cover, so a restore needs no internet
   const btn = $('exportBtn'); if (btn.disabled) return; btn.disabled = true; status('Packing your books and covers…');
   let blob;
   try {
@@ -187,9 +187,9 @@ $('importFile').onchange = async e => {
       const covers = new Map();
       for (const [name, d] of z) { const m = name.match(/^covers\/(.+)\.(\w+)$/); if (m && d) covers.set(decodeURIComponent(m[1]), new Blob([d], { type: TYPE[m[2].toLowerCase()] || 'image/jpeg' })); }
       n = await Store.restore(JSON.parse(new TextDecoder().decode(j)), covers);
-    } else n = await Store.restore(JSON.parse(new TextDecoder().decode(buf)));   // older .json backups still work
+    } else throw new Error('not a backup');   // only .zip backups from this version
   }
-  catch (err) { status('That file isn’t a Shelf backup.', true); return; }
+  catch (err) { status('That file isn’t a backup from this version of Shelf.', true); return; }
   await load(); mark('backup.restored');
   const bk = k => `${k} book${k === 1 ? '' : 's'}`, parts = [];
   if (n.added) parts.push(`Added ${bk(n.added)}`);

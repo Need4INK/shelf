@@ -1,5 +1,5 @@
 /* Framed book: the book from the design, tinted with the cover's colour, cover in a gold frame.
-   Use: <div class="bk"> markup (see bookFrameHTML) + setBook(el, book). Shared by every page. */
+   Use: <div class="bk"> markup (see bookFrameHTML) + setBook(el, book). Shared by every page. No web links: covers are pictures saved on the phone. */
 function bookFrameHTML(){return '<img class="bk-shadow" src="img/book.png" alt=""><div class="bk-tint"></div><img class="bk-shade" src="img/book_shade.png" alt=""><img class="bk-gold" src="img/book_gold.png" alt=""><div class="bk-frame"><img class="bk-cover" alt="" hidden><div class="bk-ph"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M24 6a14 14 0 1 0 10 24A11 11 0 1 1 24 6z" fill="#e9c873"/><path d="M31 9l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1z" fill="#f6dc96"/></svg><span></span></div></div>'}
 /* dominant colour of a cover: strongest hue family, weighted by how vivid it is */
 function coverColor(img){
@@ -25,31 +25,50 @@ function bookTint(hex){
   return `hsl(${Math.round(h)} ${Math.round(Math.min(.7,.3+s*.45)*100)}% ${l>.7?50:40}%)`;
 }
 function paintBook(el,hex){const t=bookTint(hex);if(t)el.style.setProperty('--tint',t);else el.style.removeProperty('--tint')}
-/* store colour + metal on the book the first time we can read its cover */
-function rememberLook(b,look){
-  if(typeof Store==='undefined'||!b||!b.id)return;
-  Store.get(b.id).then(k=>{if(k&&k.color!==look.color){k.color=look.color;return Store.put(k,false)}}).catch(()=>{});
-}
+/* lazy covers in lists: load when within about a screen of the view, free the memory when scrolled far away */
+const bkLazy=(()=>{
+  if(typeof IntersectionObserver==='undefined')return null;
+  const obs=new Map();   // scroller → { near, far }
+  const scroller=el=>{for(let p=el.parentElement;p&&p!==document.documentElement;p=p.parentElement){const o=getComputedStyle(p).overflowY;if(o==='auto'||o==='scroll')return p}return null};
+  const pair=root=>{let o=obs.get(root);if(o)return o;
+    o={near:new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting&&e.target._bkLoad)e.target._bkLoad()}),{root,rootMargin:'100% 0px'}),
+       far:new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting&&e.target._bkFree)e.target._bkFree()}),{root,rootMargin:'250% 0px'})};
+    obs.set(root,o);return o};
+  const watch=el=>{const root=scroller(el);if(!root)return false;const o=pair(root);o.near.unobserve(el);o.far.unobserve(el);o.near.observe(el);o.far.observe(el);return true};
+  // lists build a book before putting it on the page: look for its scroller once it is there
+  return el=>{if(el.isConnected)return watch(el);requestAnimationFrame(()=>{if(!watch(el)&&el._bkLoad)el._bkLoad()});return true};
+})();
+/* the book: saved picture (book.cover 'pic:…', by id), a picture not saved yet (book.cover = blob:/data: URL, no id), else the plain mushroom cover */
 function setBook(el,b){
-  const im=el.querySelector('.bk-cover'),ph=el.querySelector('.bk-ph');
-  ph.querySelector('span').textContent=b?(b.title||''):'';
-  const look=c=>paintBook(el,c);
-  const showPh=()=>{im.hidden=true;ph.hidden=false;look(null)};
+  const im=el.querySelector('.bk-cover'),ph=el.querySelector('.bk-ph'),sp=ph.querySelector('span');
+  const title=b?(b.title||''):'';
+  if(b&&b.id)el.dataset.bid=b.id;else delete el.dataset.bid;
+  el._bkBook=b;el._bkLoad=el._bkFree=null;clearTimeout(el._bkT);
+  const showPh=()=>{im.hidden=true;ph.hidden=false};
   const key=b?(b.id||'')+'|'+(b.cover||''):'';el.dataset.cover=key;
-  if(!(b&&b.cover)){im.removeAttribute('src');showPh();return}
-  // saved colour first (instant)
-  look(b.color||null);
+  const cv=b&&b.cover||'',direct=/^(blob:|data:)/.test(cv),saved=!direct&&typeof Store!=='undefined'&&Store.hasPic(cv)&&b.id;
+  paintBook(el,saved||direct?(b.color||null):null);
+  // a cover being looked for: small "finding cover…" until it slots in or the 5 s are up
+  const fd=!saved&&!direct&&b&&b.id&&typeof Store!=='undefined'?Store.finding(b.id):0;
+  sp.textContent=fd?'finding cover…':title;ph.classList.toggle('finding',!!fd);
+  if(fd)Store.resume(b);
+  if(fd)el._bkT=setTimeout(()=>{if(el._bkBook===b)setBook(el,b)},fd-Date.now()+50);
+  if(!saved&&!direct){im.removeAttribute('src');showPh();return}
   const show=url=>{
     if(el.dataset.cover!==key)return;
-    im.onload=()=>{im.hidden=false;ph.hidden=true};
-    // the cover saved on the phone failed: try the web address once
-    im.onerror=()=>{if(url!==b.cover){show(b.cover)}else showPh()};
+    if(!url){showPh();return}
+    im.onload=()=>{if(el.dataset.cover===key){im.hidden=false;ph.hidden=true}};
+    im.onerror=showPh;
     if(im.getAttribute('src')!==url)im.src=url;else if(im.complete&&im.naturalWidth){im.hidden=false;ph.hidden=true}
-    if(b.color)return;
-    const probe=new Image();if(url===b.cover)probe.crossOrigin='anonymous';
-    probe.onload=()=>{if(el.dataset.cover!==key)return;try{const c=coverColor(probe);look(c);rememberLook(b,{color:c})}catch(e){}};
-    probe.src=url;
   };
-  // the cover saved on the phone (works offline), else the web address
-  if(typeof Store!=='undefined'&&b.id)Store.coverURL(b.id).then(u=>show(u||b.cover));else show(b.cover);
+  if(direct){show(cv);return}
+  // until the picture is ready the mushroom holds the spot (same size, no jumps)
+  if(im.getAttribute('src')&&!im.hidden){}else showPh();
+  let on=false;
+  el._bkLoad=()=>{if(on)return;on=true;Store.coverURL(b.id).then(show)};
+  el._bkFree=()=>{if(!on)return;on=false;im.removeAttribute('src');showPh();Store.release(b.id)};
+  if(!(bkLazy&&bkLazy(el)))el._bkLoad();
 }
+/* a cover arrived (download / Find cover): every framed book of it on this page updates */
+document.addEventListener('shelf-cover',e=>{const b=e.detail;if(!b||!b.id)return;
+  document.querySelectorAll('.bk[data-bid]').forEach(el=>{if(el.dataset.bid===b.id&&el._bkBook&&el._bkBook.id===b.id)setBook(el,{...el._bkBook,cover:b.cover,color:b.color})})});

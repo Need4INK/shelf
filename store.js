@@ -1,9 +1,11 @@
 /* Book storage on this phone (IndexedDB): the books, plus their covers downloaded as pictures.
    Shared by every page. Load before book-frame.js.
    Store.all() · get(id) · put(book[, mine]) · replaceAll(books) · remove(id) · unremove(book)
-   Store.backup() · restore(data[, covers]) — newest edit wins (book.edited / removed-list time)
-   Store.backupWithCovers() → { data, covers: Map id → Blob } (every cover on the phone, web ones too, for the .zip backup)
-   Store.saveCover(book) · coverURL(id) · fetchMissingCovers() · onChange(fn)
+   Store.restore(data, covers) — newest edit wins (book.edited / removed-list time)
+   Store.backupWithCovers() → { data, covers: Map id → Blob } (the .zip backup)
+   Covers: no web links are ever kept. book.cover = 'pic:<time>' when a picture is saved on the phone, '' = plain mushroom cover.
+   Store.findCover(book) → { blob, color } | null (Open Library by ISBN, then Google Books; 5 s in all; only what really downloads)
+   Store.autoCover(id, found) · keepCover(id, blob) · prepCover(blob) · coverURL(id) · release(id) · finding(id) · onChange(fn)
    First run copies the old list (localStorage 'shelf.books.v1') in; the old copy is left untouched. */
 /* the only genres (Home "Collections by Genre"); anything else counts as Other */
 const GENRES = ['Wiccan Fantasy', 'Fantasy', 'Romance', 'Classic', 'Other'];
@@ -92,44 +94,35 @@ const Store = (() => {
   /* mine = an edit she made (stamps the time); false for the app's own tidy-ups (cover colour, guessed genre) */
   async function put(b, mine = true) {
     if (!b.id) b.id = newId(); if (mine) b.edited = Date.now();
-    const db = await open(); await tx(db, 'books', 'readwrite', t => { t.objectStore('books').put(b); });
+    // a cover picture is never lost to an older copy of the book (one opened before its cover arrived)
+    const db = await open(); await tx(db, 'books', 'readwrite', t => req(t.objectStore('books').get(b.id)).then(x => {
+      if (x && hasPic(x.cover) && !hasPic(b.cover)) { b.cover = x.cover; if (x.color) b.color = x.color; else delete b.color; }
+      t.objectStore('books').put(b); }));
     const m = gone(); if (m[b.id]) { delete m[b.id]; setGone(m); }
     changed(); return b;
   }
   async function remove(id) {
-    const db = await open(), was = await get(id).catch(() => null), keepPhoto = was && isOwn(was.cover);   // her own photo stays for Undo
+    const db = await open(), was = await get(id).catch(() => null), keepPhoto = was && hasPic(was.cover);   // the picture stays for Undo
     await tx(db, ['books', 'covers'], 'readwrite', t => { t.objectStore('books').delete(id); if (!keepPhoto) t.objectStore('covers').delete(id); });
     const m = gone(); m[id] = Date.now(); setGone(m);
     forget(id); changed();
   }
   /* Undo: put the removed book back exactly as it was */
-  async function unremove(b) { await put(b, false); saveCover(b); }
+  async function unremove(b) { await put(b, false); }
 
-  /* backup file: the books + the removed-list */
-  async function backup() {
-    const books = await all(), photos = {};
-    // her own cover photos travel inside the backup (web covers are fetched again)
-    for (const b of books) if (isOwn(b.cover)) { try { const bl = await getCoverBlob(b.id); if (bl) photos[b.id] = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(bl); }); } catch (e) {} }
-    return { app: 'shelf', saved: Date.now(), books, removed: gone(), photos };
-  }
-  /* the .zip backup: the books + every cover kept on the phone (her photos and the web covers), so a restore needs no internet */
+  /* the .zip backup: the books + their saved cover pictures, so a restore needs no internet */
+  const FORMAT = 2;   // backups from before the no-links covers are not accepted
   async function backupWithCovers() {
-    await fetchMissingCovers();                 // web covers not downloaded yet: try once now
     const books = await all(), covers = new Map();
-    for (const b of books) { try {
-      let bl = await getCoverBlob(b.id); if (!bl) continue;
-      // covers saved before covers were kept light: slim them once, here and on the phone
-      if (bl.size > SLIM) { const s = await slim(bl); if (s !== bl) { bl = s; const db = await open(); await tx(db, 'covers', 'readwrite', t => { t.objectStore('covers').put(bl, b.id); }); forget(b.id); } }
-      covers.set(b.id, bl);
-    } catch (e) {} }
-    return { data: { app: 'shelf', saved: Date.now(), books, removed: gone() }, covers };
+    for (const b of books) { if (!hasPic(b.cover)) continue; try { const bl = await getCoverBlob(b.id); if (bl) covers.set(b.id, bl); } catch (e) {} }
+    return { data: { app: 'shelf', format: FORMAT, saved: Date.now(), books, removed: gone() }, covers };
   }
   /* restore: for each book the newest edit wins; books without an edit time lose to the phone's copy.
      covers (from a .zip backup): id → picture; used for the books taken from the backup, and for books here that have no cover saved */
   async function restore(data, covers) {
-    const list = Array.isArray(data) ? data : data && Array.isArray(data.books) ? data.books : null;
+    const list = data && data.format === FORMAT && Array.isArray(data.books) ? data.books : null;
     if (!list) throw new Error('not a backup');
-    const theirGone = (!Array.isArray(data) && data.removed) || {};
+    const theirGone = data.removed || {};
     const mine = new Map((await all()).map(b => [b.id, b])), myGone = gone();
     const put_ = [], del = [], n = { added: 0, updated: 0, removed: 0, keptAway: 0 };
     for (const b of list) {
@@ -144,23 +137,20 @@ const Store = (() => {
       if (have && (have.edited || 0) < when && !put_.some(b => b.id === id)) { del.push(id); n.removed++; }
       if (!have && !put_.some(b => b.id === id)) myGone[id] = Math.max(myGone[id] || 0, when);
     }
-    put_.forEach(b => { if (b.status !== 'wishlist') b.status = 'owned'; if (!GENRES.includes(b.genre)) b.genre = guessGenre(b); });
+    put_.forEach(b => { if (b.status !== 'wishlist') b.status = 'owned'; if (!GENRES.includes(b.genre)) b.genre = guessGenre(b);
+      if (!hasPic(b.cover) || !(covers && covers.has(b.id))) { b.cover = ''; delete b.color; } });
     const db = await open();
     await tx(db, ['books', 'covers'], 'readwrite', t => {
       put_.forEach(b => t.objectStore('books').put(b));
       del.forEach(id => { t.objectStore('books').delete(id); t.objectStore('covers').delete(id); myGone[id] = +theirGone[id]; });
     });
     del.forEach(forget); setGone(myGone); changed();
-    const photos = (!Array.isArray(data) && data.photos) || {}, taken = new Set(put_.map(b => b.id));
-    for (const b of put_) {
-      if (covers && covers.has(b.id)) { try { await setCover(b.id, covers.get(b.id)); } catch (e) {} }
-      else if (isOwn(b.cover) && photos[b.id]) { try { await setCover(b.id, await (await fetch(photos[b.id])).blob()); } catch (e) {} }
-      else saveCover(b);
-    }
+    const taken = new Set(put_.map(b => b.id));
+    for (const b of put_) if (b.cover) { try { await setCover(b.id, covers.get(b.id)); } catch (e) {} }
     // books kept from the phone that have no cover saved yet: fill it from the backup (only if it is the same cover)
     if (covers) for (const b of list) {
       if (!b || taken.has(b.id) || !covers.has(b.id)) continue;
-      const have = mine.get(b.id); if (!have || (have.cover || '') !== (b.cover || '')) continue;
+      const have = mine.get(b.id); if (!have || !hasPic(have.cover) || have.cover !== b.cover) continue;
       try { if (!(await getCoverBlob(b.id))) await setCover(b.id, covers.get(b.id)); } catch (e) {}
     }
     return n;
@@ -177,8 +167,8 @@ const Store = (() => {
     changed();
   }
 
-  /* covers: downloaded once and kept on the phone (needs the cover site to allow it) */
-  const urls = new Map(), failed = new Set();
+  /* covers kept on the phone, shown through object URLs (one per book, released when scrolled far away) */
+  const urls = new Map();
   function forget(id) { const u = urls.get(id); if (u) URL.revokeObjectURL(u); urls.delete(id); }
   async function coverURL(id) {
     if (!id) return null;
@@ -190,8 +180,7 @@ const Store = (() => {
       const u = URL.createObjectURL(blob); urls.set(id, u); return u;
     } catch (e) { return null; }
   }
-  /* her own cover photo (book.cover = 'own:<time>', the web cover kept in book.webCover) */
-  const isOwn = u => /^own:/.test(u || '');
+  const hasPic = u => /^pic:/.test(u || '');
   async function setCover(id, blob) {
     const db = await open(); await tx(db, 'covers', 'readwrite', t => { t.objectStore('covers').put(blob, id); });
     forget(id); changed();
@@ -200,39 +189,88 @@ const Store = (() => {
     const db = await open(); await tx(db, 'covers', 'readwrite', t => { t.objectStore('covers').delete(id); });
     forget(id); changed();
   }
-  /* keep covers light (hundreds of books): a big picture is redrawn at the app's cover size, 600×900 JPEG — the size her own photos have */
-  const SLIM = 150 * 1024;
-  async function slim(blob) {
-    if (!blob || blob.size <= SLIM || typeof createImageBitmap === 'undefined') return blob;
-    try {
-      const im = await createImageBitmap(blob), k = Math.min(1, 600 / im.width, 900 / im.height);
-      const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); if (im.close) im.close();
-      const out = await new Promise(r => c.toBlob(r, 'image/jpeg', .86));
-      return out && out.size < blob.size ? out : blob;
-    } catch (e) { return blob; }
-  }
   async function getCoverBlob(id) { const db = await open(); return tx(db, 'covers', 'readonly', t => req(t.objectStore('covers').get(id))); }
-  async function saveCover(b) {
-    if (!b || !b.id || !b.cover || isOwn(b.cover) || failed.has(b.cover)) return false;
+  const release = forget;   // lists: free the memory of a cover scrolled far away
+
+  /* every saved cover (download or her photo): fits 400 × 600, JPEG .75, proportions kept; frame colour picked once here */
+  const CW = 400, CH = 600, CQ = .75;
+  async function prepCover(blob) {
+    const im = await createImageBitmap(blob);
     try {
-      const r = await fetch(b.cover, { mode: 'cors' });
-      if (!r.ok) throw 0;
-      let blob = await r.blob();
-      if (!blob.type.startsWith('image/') || blob.size < 200) throw 0;   // tiny = "no cover" placeholder
-      blob = await slim(blob);
-      const db = await open();
-      await tx(db, 'covers', 'readwrite', t => { t.objectStore('covers').put(blob, b.id); });
-      forget(b.id); changed(); return true;
-    } catch (e) { failed.add(b.cover); return false; }
+      if (im.width < 20 || im.height < 20) return null;          // a "no cover" pixel
+      const k = Math.min(1, CW / im.width, CH / im.height);
+      const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height);
+      let color = null; try { color = typeof coverColor === 'function' ? coverColor(c) : null; } catch (e) {}
+      // already the right size and light (her straightened photo): keep it, no second JPEG pass
+      const out = k === 1 && blob.type === 'image/jpeg' && blob.size < 80 * 1024 ? blob : await new Promise(r => c.toBlob(r, 'image/jpeg', CQ));
+      return out ? { blob: out, color } : null;
+    } finally { if (im.close) im.close(); }
   }
-  async function fetchMissingCovers() {
-    if (!navigator.onLine) return;
-    try {
-      const db = await open(), have = new Set(await tx(db, 'covers', 'readonly', t => req(t.objectStore('covers').getAllKeys())));
-      for (const b of await all()) if (b.cover && !isOwn(b.cover) && !have.has(b.id)) await saveCover(b);
-    } catch (e) {}
+  /* save a picture as the book's cover (her photo, or a download) */
+  async function keepCover(id, blob, color) {
+    let p = color !== undefined ? { blob, color } : await prepCover(blob); if (!p) return null;
+    await setCover(id, p.blob);
+    const k = await get(id); if (!k) return null;
+    k.cover = 'pic:' + Date.now(); if (p.color) k.color = p.color; else delete k.color;
+    await put(k, false); announce(k); return k;
   }
 
-  return { all, get, put, remove, unremove, backup, backupWithCovers, restore, replaceAll, coverURL, saveCover, setCover, dropCover, isOwn, getCoverBlob, fetchMissingCovers, onChange: f => listeners.push(f) };
+  /* find a cover online: first source that really downloads wins; all sources share one 5 s limit */
+  const FIND_MS = 5000;
+  const gbBig = u => u.replace(/^http:/, 'https:').replace(/&edge=curl/, '');
+  async function findCover(b) {
+    const until = Date.now() + FIND_MS, ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), FIND_MS);
+    const left = () => until - Date.now() > 50;
+    const grab = async u => {
+      try { const r = await fetch(u, { mode: 'cors', signal: ctl.signal }); if (!r.ok) return null;
+        const bl = await r.blob(); if (!/^image\//.test(bl.type) || bl.size < 1000) return null;
+        return await prepCover(bl);
+      } catch (e) { return null; }
+    };
+    const isbns = [b.isbn13, b.isbn10].filter(Boolean);
+    try {
+      for (const i of isbns) { if (!left()) return null; const p = await grab(`https://covers.openlibrary.org/b/isbn/${i}-L.jpg?default=false`); if (p) return p; }
+      if (b.gbCover && left()) { const p = await grab(gbBig(b.gbCover)); if (p) return p; }   // Google's picture from the lookup just done
+      const qs = b.gbCover ? [] : isbns.map(i => 'isbn:' + i);
+      if (b.title) qs.push('intitle:' + b.title + ((b.authors || [])[0] ? ' inauthor:' + b.authors[0] : ''));
+      for (const q of qs) {
+        if (!left()) return null;
+        let v = null;
+        try { const r = await fetch('https://www.googleapis.com/books/v1/volumes?maxResults=1&q=' + encodeURIComponent(q), { signal: ctl.signal });
+          if (r.ok) { const d = await r.json(); v = d.items && d.items[0] && d.items[0].volumeInfo; } } catch (e) {}
+        const l = v && v.imageLinks; const u = l && (l.thumbnail || l.smallThumbnail); if (!u) continue;
+        const p = await grab(gbBig(u)); if (p) return p;
+      }
+      return null;
+    } finally { clearTimeout(timer); }
+  }
+  /* "finding cover…" on the cover spot while a download runs (remembered for this visit, so other pages show it too) */
+  const FKEY = 'shelf.finding';
+  const fmap = () => { try { return JSON.parse(sessionStorage.getItem(FKEY) || '{}') || {}; } catch (e) { return {}; } };
+  const fset = m => { try { sessionStorage.setItem(FKEY, JSON.stringify(m)); } catch (e) {} };
+  function finding(id) { const t = fmap()[id]; return t && t > Date.now() ? t : 0; }
+  function announce(b) { try { document.dispatchEvent(new CustomEvent('shelf-cover', { detail: b })); } catch (e) {} }
+  /* the book is already saved; its cover comes later. found: findCover's promise. Her photo set meanwhile wins. */
+  const running = new Set();
+  async function autoCover(id, found, until) {
+    const m = fmap(); m[id] = until || Date.now() + FIND_MS; fset(m); running.add(id);
+    let p = null; try { p = await found; } catch (e) {}
+    const done = () => { const m = fmap(); delete m[id]; fset(m); };
+    let k = null;
+    // one transaction: read the book and write the picture together, so her photo saved meanwhile is never overwritten
+    try { const db = await open(); k = await tx(db, ['books', 'covers'], 'readwrite', t => req(t.objectStore('books').get(id)).then(x => {
+      if (!p || !x || hasPic(x.cover)) return x;
+      x.cover = 'pic:' + Date.now(); if (p.color) x.color = p.color; else delete x.color;
+      t.objectStore('covers').put(p.blob, id); t.objectStore('books').put(x); x.got = 1; return x; })); } catch (e) {}
+    const ok = !!(k && k.got); if (k) delete k.got;
+    running.delete(id); done(); if (ok) { forget(id); changed(); } if (k) announce(k); return ok;
+  }
+  /* she left the page that was downloading (e.g. Open book right after Add): carry on here, within the same 5 s */
+  function resume(b) {
+    const t = b && b.id && finding(b.id); if (!t || running.has(b.id)) return;
+    autoCover(b.id, Promise.race([findCover(b), new Promise(r => setTimeout(() => r(null), t - Date.now()))]), t);
+  }
+
+  return { all, get, put, remove, unremove, backupWithCovers, restore, replaceAll, coverURL, release, setCover, dropCover, hasPic, getCoverBlob, prepCover, keepCover, findCover, autoCover, resume, finding, onChange: f => listeners.push(f) };
 })();

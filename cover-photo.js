@@ -1,5 +1,5 @@
 /* Own cover photo: take a photo or pick one from the library, drag 4 gold corners onto the book's corners,
-   and get a straight 600×900 JPEG (the corner-and-straighten idea comes from the Game Boy catalog app).
+   and get a straight 400×600 JPEG (the corner-and-straighten idea comes from the Game Boy catalog app).
    CoverPhoto.pick() → Promise<Blob|null>. Needs nothing else; the page saves the Blob (Store.setCover). */
 const CoverPhoto = (() => {
   const MAXSRC = 1600;
@@ -22,7 +22,8 @@ const CoverPhoto = (() => {
 #cph button:disabled{opacity:.5}
 #cph .cph-bot{display:flex;gap:18px;align-items:center;margin:14px 6px 0}
 /* the two sliders sit within the height of the book preview */
-#cph .cph-pv{width:118px;flex:none;cursor:default}
+#cph .cph-pv{width:100px;flex:none;cursor:default}
+#cph button.cph-rot{flex:none;align-self:flex-start;min-height:34px;padding:0 14px;font-size:16px}
 #cph .cph-ctl{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-around;align-self:stretch;padding:6px 0}
 #cph .cph-lbl{display:flex;justify-content:space-between;align-items:baseline;font:400 15px/1.1 "IM Fell English SC",Georgia,serif;color:#f1cf7c;margin:0}
 #cph .cph-lbl i{font:italic 14px "EB Garamond",Georgia,serif;color:#c4a2b4}
@@ -34,6 +35,7 @@ const CoverPhoto = (() => {
 #cph .cph-cur{width:min(44vw,170px);margin:26px auto 8px;cursor:default}
 #cph .cph-ch{flex:none;display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:14px 18px;border-radius:18px;margin-top:12px;min-height:76px;
  background:rgba(20,4,26,.62);border:1.5px solid rgba(232,190,140,.4);box-shadow:inset 0 0 18px rgba(0,0,0,.5);color:#f3e3c3}
+#cph .cph-ch[hidden]{display:none}
 #cph .cph-ch svg{width:38px;height:38px;flex:none;filter:drop-shadow(0 0 6px rgba(255,190,90,.45))}
 #cph .cph-ch b{display:block;font-size:19px;color:#f6dcb4}
 #cph .cph-ch small{display:block;font:400 14px/1.25 "EB Garamond",Georgia,serif;color:#c4a2b4}
@@ -85,7 +87,7 @@ const CoverPhoto = (() => {
   }
   let srcPx = null, srcFor = null;   // pixels of the photo, read once per photo
   function straighten(src, Q, opt = {}) {
-    const OW = opt.w || 600, OH = opt.h || 900, sw = src.width, sh = src.height;
+    const OW = opt.w || 400, OH = opt.h || 600, sw = src.width, sh = src.height;
     if (srcFor !== src) { srcPx = src.getContext('2d').getImageData(0, 0, sw, sh).data; srcFor = src; }
     const s = srcPx, lut = toneLUT(opt.br, opt.ct);
     const H = homog([[0, 0], [OW, 0], [OW, OH], [0, OH]], Q), out = new ImageData(OW, OH), o = out.data, off = opt.fast ? [.5] : [.25, .75], nn = off.length * off.length;
@@ -104,7 +106,7 @@ const CoverPhoto = (() => {
     }
     const c = document.createElement('canvas'); c.width = OW; c.height = OH; c.getContext('2d').putImageData(out, 0, 0);
     if (opt.canvas) return c;
-    return new Promise(r => c.toBlob(r, 'image/jpeg', .86));
+    return new Promise(r => c.toBlob(r, 'image/jpeg', .75));
   }
 
   /* find the cover: tell it apart from the background (colours along the photo's edge), take the biggest
@@ -295,6 +297,7 @@ const CoverPhoto = (() => {
         <div class="cph-wrap"><canvas></canvas></div>
         <div class="cph-bot">${pv ? `<div class="bk cph-pv">${bookFrameHTML()}</div>` : ''}
           <div class="cph-ctl">
+            <button class="cph-rot" aria-label="Turn the photo a quarter turn">↻ 90°</button>
             <div class="cph-lbl"><span>Brightness</span><i data-v="br">0%</i></div>
             <div class="cph-sl">${sun(16)}<input type="range" min="-50" max="50" step="1" value="0" data-k="br" aria-label="Brightness">${sun(24)}</div>
             <div class="cph-lbl"><span>Contrast</span><i data-v="ct">0%</i></div>
@@ -303,7 +306,7 @@ const CoverPhoto = (() => {
         <div class="cph-row"><button class="no">Cancel</button><button class="go">Use this cover</button></div>`;
       document.body.appendChild(box);
       const cv = box.querySelector('canvas'), wrap = box.querySelector('.cph-wrap'), ctx = cv.getContext('2d');
-      const W = src.width, H = src.height;
+      let W = src.width, H = src.height;
       // start: the biggest 2:3 frame in the middle of the photo, a little inside
       let fw = Math.min(W * .8, H * .8 * 2 / 3), fh = fw * 1.5;
       let found = null;
@@ -325,6 +328,14 @@ const CoverPhoto = (() => {
         r.addEventListener('input', () => { show(); preview(); });
         r.addEventListener('dblclick', () => { r.value = 0; show(); preview(); });   // double tap: back to 0
       });
+      // ↻ 90°: turn the photo a quarter turn clockwise; the corners turn with it
+      box.querySelector('.cph-rot').onclick = () => {
+        const c = document.createElement('canvas'); c.width = H; c.height = W;
+        const x = c.getContext('2d'); x.translate(H, 0); x.rotate(Math.PI / 2); x.drawImage(src, 0, 0);
+        const r = p => [H - p[1], p[0]];
+        q = [r(q[3]), r(q[0]), r(q[1]), r(q[2])];
+        src = c; W = c.width; H = c.height; fit(); preview();
+      };
       let sc = 1, ox = 0, oy = 0, dpr = 1, drag = -1, grab = [0, 0], touchAt = null;
       const R = 13, HIT = 34;   // corner dot radius / finger reach, CSS px
       let fitSc = 1, minSc = 1, vw = 0, vh = 0;
@@ -409,7 +420,7 @@ const CoverPhoto = (() => {
       const ro = new ResizeObserver(fit); ro.observe(wrap); fit(); preview();
       const close = v => { ro.disconnect(); clearTimeout(pvT); if (pvURL) URL.revokeObjectURL(pvURL); box.remove(); res(v); };
       box.querySelector('.no').onclick = () => close(null);
-      box.querySelector('.go').onclick = e => { e.target.disabled = true; e.target.textContent = 'Straightening…'; setTimeout(() => close({ q: q.map(p => p.slice()), br: tone.br, ct: tone.ct }), 30); };
+      box.querySelector('.go').onclick = e => { e.target.disabled = true; e.target.textContent = 'Straightening…'; setTimeout(() => close({ q: q.map(p => p.slice()), br: tone.br, ct: tone.ct, src }), 30); };
     });
   }
   const ICON_FIX = '<svg viewBox="0 0 24 24" fill="none" stroke="#f1cf7c" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M8 8l8 1-1 7-8-1z" stroke-width="1.4"/></svg>';
@@ -443,9 +454,9 @@ const CoverPhoto = (() => {
   async function edit(blobOrFile, start) {
     let src; try { src = await loadImage(blobOrFile); } catch (e) { return null; }
     const r = await editor(src, start); if (!r) return null;
-    return straighten(src, r.q, { br: r.br, ct: r.ct });
+    return straighten(r.src || src, r.q, { br: r.br, ct: r.ct });
   }
-  /* current: { blob, own } of the cover now, or a promise of it (null = plain mushroom cover); title for the chooser.
+  /* current: { blob } of the saved cover now, or a promise of it (null = plain mushroom cover); title for the chooser.
      Always opens the chooser straight away: its "New photo" button is a fresh tap, which iPhone needs to open the photo picker */
   async function change(current, title) {
     const r = await chooser(current, title); if (!r) return null;
