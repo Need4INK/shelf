@@ -81,7 +81,7 @@
     return {pts,fs,halo:hc};
   }
   /* #slowintro in the address = test hook, plays 6x slower */
-  const STEP=1.25,FORM=1.0,HOLD=.25,SLOW=location.hash==='#slowintro'?6:1;let seq=[],t0=0,last=0,endAt=null,started=performance.now(),sparks=[];
+  const STEP=1.75,FORM=1.5,HOLD=.25,SLOW=location.hash==='#slowintro'?6:1;let seq=[],t0=0,last=0,endAt=null,started=performance.now(),sparks=[];
   (function mloop(now){if(begun)return;c.clearRect(0,0,W,H);if(mistDraw(now))requestAnimationFrame(mloop)})(performance.now());
   function begin(list){seq=list.map((w,i)=>({w,s:i*STEP,data:null,dx:(i%2?1:-1)*W*(.02+Math.random()*.045),dy:(i%2?-1:1)*H*(.025+Math.random()*.045),rot:(i%2?1:-1)*(5+Math.random()*6)*Math.PI/180}));last=performance.now();t0=Math.max(last,mS+WORDS_AT*SLOW*1000);begun=1;requestAnimationFrame(frame)}
   function puff(n,fs,it){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=(70+Math.random()*170)*fs/64,ox=(Math.random()-.5)*fs*2.6,oy=(Math.random()-.5)*fs*.6;
