@@ -153,7 +153,10 @@
   let T=0,lastTs=0,wordsOn=false,out=false;
   function frame(now){
     const dt=lastTs?Math.min(.05,Math.max(0,(now-lastTs)/1000))/SLOW:0;lastTs=now;T+=dt;
-    ctx.clearRect(0,0,W,H);mistDraw(T);
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='#0e0416';
+    ctx.fillRect(0,0,W,H);
+    mistDraw(T);
     const L=seq[seq.length-1],lt=L.t;
     if(wordsOn){
       // the last word holds until Home is ready (hard limit), then puffs out over Home
