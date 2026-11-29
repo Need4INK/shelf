@@ -68,7 +68,7 @@
     return nodes}
 
   function buildWordModel(text,index,spec){
-    const baseFs=Math.min(W*.1725,H*.2025),fs=baseFs*spec.scale,fuzz=clamp(CFG.wispFuzz,.2,2.5);
+    const baseFs=Math.min(W*.1725,H*.1725),fs=baseFs*spec.scale,fuzz=clamp(CFG.wispFuzz,.2,2.5);
     const normFs=baseFs*Math.pow(spec.scale,.55),densityScale=1/Math.pow(Math.max(.5,spec.scale),.45),fuzzAlphaScale=1/Math.pow(fuzz,.52);
     const sFs=Math.min(normFs,96),mctx=document.createElement('canvas').getContext('2d');
     mctx.font=`italic 600 ${sFs.toFixed(2)}px ${FONT}`;const mw=Math.max(20,mctx.measureText(text).width);
