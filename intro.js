@@ -83,7 +83,7 @@
     while(head<tail){const cur=queue[head++],cx=cur%bw,cy=(cur/bw)|0;if(cx>0)push(cur-1);if(cx+1<bw)push(cur+1);if(cy>0)push(cur-bw);if(cy+1<bh)push(cur+bw)}
     const rand=mulberry32(5501+index*4099),step=Math.max(1.8,drawFs/32),rawPts=[];
     for(let y=1;y<bh-1;y+=step)for(let x=1;x<bw-1;x+=step){const idx=Math.round(y)*bw+Math.round(x),aVal=data[idx*4+3];
-      if(aVal>84&&!visited[idx])rawPts.push({x:(x-bw*.5)*worldScale,y:(y-bh*.52)*worldScale,baseR:normFs*(.055+rand()*.032),core:(aVal<215?.56:.88)*densityScale*.64*fuzzAlphaScale,ph:rand()*Math.PI*2,ang:rand()*Math.PI*2,sprIdx:Math.floor(rand()*wispSprites.length)})}
+      if(aVal>84&&!visited[idx])rawPts.push({x:(x-bw*.5)*worldScale,y:(y-bh*.52)*worldScale,baseR:normFs*(.088+rand()*.056),core:(aVal<215?.56:.88)*densityScale*.64*fuzzAlphaScale,ph:rand()*Math.PI*2,ang:rand()*Math.PI*2,sprIdx:Math.floor(rand()*wispSprites.length)})}
     const maxPts=Math.round(520*Math.pow(densityScale,.6)),pts=rawPts.length>maxPts?rawPts.filter(()=>rand()<maxPts/rawPts.length):rawPts;
     // faint halo, masked to an oval
     const halo=document.createElement('canvas');halo.width=bw;halo.height=bh;const hx=halo.getContext('2d');
