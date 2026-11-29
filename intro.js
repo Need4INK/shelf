@@ -10,9 +10,9 @@
   if(seen||matchMedia('(prefers-reduced-motion: reduce)').matches){ov.remove();root.classList.remove('intro-on');return}
   root.classList.add('intro-on');
 
-  const CFG={mistClearDur:3.9,wispFuzz:0.85,
-    words:[{start:1.5,grow:.4,hold:.35,fade:1.0},{start:2.5,grow:.4,hold:.35,fade:1.0}],
-    last:{gap:.9,grow:.4,hold:.45,fade:1.1},maxEnd:5.5};   // last word starts .9 s after the one before; holds until Home is ready, at most until 5.5 s
+  const CFG={mistClearDur:3.9,wispFuzz:1.15,
+    words:[{start:1.5,grow:.35,hold:.22,fade:1.0},{start:2.5,grow:.35,hold:.22,fade:1.0}],
+    last:{gap:.9,grow:.35,hold:.32,fade:1.1},maxEnd:5.5};   // last word starts .9 s after the one before; holds until Home is ready, at most until 5.5 s
   const LAYOUT=[
     {dx:-.013,dy:-.128,rot:-12.1*Math.PI/180,scale:1},
     {dx:.064,dy:.012,rot:10.2*Math.PI/180,scale:1},
@@ -88,12 +88,12 @@
     while(head<tail){const cur=queue[head++],cx=cur%bw,cy=(cur/bw)|0;if(cx>0)push(cur-1);if(cx+1<bw)push(cur+1);if(cy>0)push(cur-bw);if(cy+1<bh)push(cur+bw)}
     const rand=mulberry32(5501+index*4099),step=Math.max(1.8,drawFs/32),rawPts=[];
     for(let y=1;y<bh-1;y+=step)for(let x=1;x<bw-1;x+=step){const idx=Math.round(y)*bw+Math.round(x),aVal=data[idx*4+3];
-      if(aVal>84&&!visited[idx])rawPts.push({x:(x-bw*.5)*worldScale,y:(y-bh*.52)*worldScale,baseR:normFs*(.058+rand()*.036),core:(aVal<215?.56:.88)*densityScale*.64*fuzzAlphaScale,ph:rand()*Math.PI*2,ang:rand()*Math.PI*2,sprIdx:Math.floor(rand()*wispSprites.length)})}
+      if(aVal>84&&!visited[idx])rawPts.push({x:(x-bw*.5)*worldScale,y:(y-bh*.52)*worldScale,baseR:normFs*(.072+rand()*.045),core:(aVal<215?.56:.88)*densityScale*.64*fuzzAlphaScale,ph:rand()*Math.PI*2,ang:rand()*Math.PI*2,sprIdx:Math.floor(rand()*wispSprites.length)})}
     const maxPts=Math.round(520*Math.pow(densityScale,.6)),pts=rawPts.length>maxPts?rawPts.filter(()=>rand()<maxPts/rawPts.length):rawPts;
     // faint halo, masked to an oval
     const halo=document.createElement('canvas');halo.width=bw;halo.height=bh;const hx=halo.getContext('2d');
-    hx.save();hx.font=`italic 600 ${drawFs.toFixed(2)}px ${FONT}`;hx.textAlign='center';hx.textBaseline='middle';hx.shadowColor='#c3b4e2';hx.shadowBlur=Math.max(5,drawFs*.12);
-    hx.fillStyle=`rgba(235,228,250,${(.09*densityScale).toFixed(3)})`;hx.fillText(text,bw*.5,bh*.52);hx.restore();
+    hx.save();hx.font=`italic 600 ${drawFs.toFixed(2)}px ${FONT}`;hx.textAlign='center';hx.textBaseline='middle';hx.shadowColor='#c3b4e2';hx.shadowBlur=Math.max(6,drawFs*.19);
+    hx.fillStyle=`rgba(235,228,250,${(.14*densityScale).toFixed(3)})`;hx.fillText(text,bw*.5,bh*.52);hx.restore();
     hx.save();hx.globalCompositeOperation='destination-in';hx.translate(bw*.5,bh*.5);hx.scale(bw*.5,bh*.5);
     const mk=hx.createRadialGradient(0,0,.58,0,0,1);mk.addColorStop(0,'rgba(255,255,255,1)');mk.addColorStop(.65,'rgba(255,255,255,.35)');mk.addColorStop(1,'rgba(255,255,255,0)');
     hx.fillStyle=mk;hx.beginPath();hx.arc(0,0,1,0,Math.PI*2);hx.fill();hx.restore();
@@ -110,68 +110,5 @@
     const conv=1-sm(0,.18,age),sc=.82+.32*sm(0,Math.max(.05,tm.grow),age);
     const inHold=age>=tm.grow&&age<tm.grow+tm.hold,holdElapsed=clamp(age-tm.grow,0,tm.hold);
     const puffAge=Math.max(0,age-(tm.grow+tm.hold)),p=clamp(puffAge/Math.max(.01,tm.fade),0,1);
-    const tremorAmp=inHold?.45:(puffAge>0?Math.max(0,1-p*4.5):.15*sm(tm.grow*.4,tm.grow,age));
-    const tx=Math.sin(now*28+idx)*0.8*tremorAmp,ty=Math.cos(now*23+idx)*0.7*tremorAmp;
-    const wispAlpha=sm(0,.15,age)*(1-sm(0,.25,p)),fuzz=clamp(CFG.wispFuzz,.2,2.5);
-    ctx.save();ctx.translate(cx+tx,cy+ty);ctx.rotate(model.rot);
-    if(wispAlpha>.002){
-      ctx.save();ctx.scale(sc,sc);
-      ctx.globalAlpha=wispAlpha*(inHold?.94+.08*Math.sin(now*14+idx):.84);
-      ctx.drawImage(model.halo,-model.haloW*.5,-model.haloH*.5,model.haloW,model.haloH);
-      const scatter=model.fs*.38*conv*(.65+.35*fuzz),driftAmt=model.fs*.012*(.65+.35*fuzz);
-      for(const pt of model.pts){
-        const wx=pt.x+Math.cos(pt.ang)*scatter+Math.sin(now*2.4+pt.ph)*driftAmt,
-              wy=pt.y+Math.sin(pt.ang)*scatter+Math.cos(now*2.1+pt.ph)*driftAmt-holdElapsed*model.fs*.006,
-              r=pt.baseR*fuzz*(1+conv*.45);
-        ctx.globalAlpha=clamp(wispAlpha*pt.core,0,1);ctx.drawImage(wispSprites[pt.sprIdx%wispSprites.length],wx-r,wy-r,r*2,r*2)}
-      ctx.restore()}
-    if(puffAge>0){
-      const puffAlpha=sm(0,.2,p)*(1-sm(.32,1,p));
-      if(puffAlpha>.002){
-        const pc=model.puffCtx;pc.clearRect(0,0,280,280);pc.globalCompositeOperation='source-over';
-        if(!spr)spr=makeSprites();const swell=1+.45*sm(0,1,p),nodes=model.puffNodes;
-        for(let i=0;i<nodes.length;i++){const q=nodes[i],px=140+(q.nx+q.vx*p+Math.sin(p*3.4+q.ph)*.032*p)*280,py=140+(q.ny+q.vy*p+Math.cos(p*3+q.ph)*.032*p)*280,rad=q.baseR*swell*140;
-          pc.save();pc.translate(px,py);pc.rotate(q.ph+p);pc.globalAlpha=q.alpha;pc.drawImage(spr[i%4],-rad,-rad,rad*2,rad*2);pc.restore()}
-        pc.globalCompositeOperation='destination-in';
-        const ef=pc.createRadialGradient(140,140,28,140,140,136);ef.addColorStop(0,'rgba(255,255,255,1)');ef.addColorStop(.55,'rgba(255,255,255,.52)');ef.addColorStop(.85,'rgba(255,255,255,.12)');ef.addColorStop(1,'rgba(255,255,255,0)');
-        pc.fillStyle=ef;pc.beginPath();pc.arc(140,140,136,0,Math.PI*2);pc.fill();
-        ctx.globalAlpha=puffAlpha;ctx.drawImage(model.puffBuf,-model.puffDrawW*.5,-model.puffDrawH*.5,model.puffDrawW,model.puffDrawH)}}
-    ctx.restore();
-  }
-
-  function size(){W=Math.max(1,innerWidth);H=Math.max(1,innerHeight);DPR=Math.min(devicePixelRatio||1,1.5);
-    cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);puffs=null;for(const it of seq)it.m=null}
-  let seq=[];size();addEventListener('resize',size);
-
-  // words: last saved copy straight away; the file is checked quickly and remembered for next time
-  const parse=t=>t.split(/\r?\n/).map(w=>w.trim()).filter(Boolean).slice(0,6);
-  let words=null;try{words=JSON.parse(localStorage.getItem('intro.words')||'null')}catch(e){}
-  if(!Array.isArray(words)||!words.length)words=['bibiddi','bobiddi','boo'];
-  const fresh=fetch('intro.txt',{cache:'no-store'}).then(r=>r.ok?r.text():null).then(t=>{const w=t&&parse(t);if(w&&w.length){try{localStorage.setItem('intro.words',JSON.stringify(w))}catch(e){}return w}return null}).catch(()=>null);
-  function setWords(list){const n=list.length;
-    seq=list.map((w,i)=>{const fin=i===n-1&&n>1,base=CFG.words[i]||{start:CFG.words[0].start+i*1.0,grow:.3,hold:.1,fade:1.0};
-      return{w:String(w),i,spec:fin?LAYOUT[2]:LAYOUT[i%2],fin,t:fin?null:{...base},m:null}});
-    const L=seq[n-1];if(L.fin){const prev=seq[n-2].t;L.t={start:prev.start+CFG.last.gap,grow:CFG.last.grow,hold:CFG.last.hold,fade:CFG.last.fade}}}
-  setWords(words);
-
-  // one clock (seconds since launch) for mist and words
-  let T=0,lastTs=0,wordsOn=false,out=false;
-  function frame(now){
-    const dt=lastTs?Math.min(.05,Math.max(0,(now-lastTs)/1000))/SLOW:0;lastTs=now;T+=dt;
-    ctx.clearRect(0,0,W,H);mistDraw(T);
-    const L=seq[seq.length-1],lt=L.t;
-    if(wordsOn){
-      // the last word holds until Home is ready (hard limit), then puffs out over Home
-      if(T>=lt.start+lt.grow+lt.hold&&!out&&!root.classList.contains('ready')&&T<CFG.maxEnd)lt.hold+=dt;
-      for(const it of seq)drawWord(it,T);
-      if(!out&&T>lt.start+lt.grow+lt.hold+.25){out=true;ov.classList.add('out')}
-      if(out&&mistDone&&T>lt.start+lt.grow+lt.hold+lt.fade){clearBackdropOverrides();ov.remove();root.classList.remove('intro-on');return}
-    }
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-  // words start once the lettering is ready (it's saved in the app, so this is quick), with the freshest words
-  const font=document.fonts?document.fonts.load('italic 64px IntroFell').catch(()=>{}):null;
-  Promise.race([Promise.all([font,Promise.race([fresh,new Promise(r=>setTimeout(r,350))])]),new Promise(r=>setTimeout(r,500))])
-    .then(([,w]=[])=>{if(Array.isArray(w)&&w.length)setWords(w);wordsOn=true});
-})();
+    const tremorAmp=inHold?.72:(puffAge>0?Math.max(0,1-p*4.5):.18*sm(tm.grow*.4,tm.grow,age));
+    const tx=Math.sin(now*28+
