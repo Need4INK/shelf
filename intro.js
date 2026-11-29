@@ -11,7 +11,7 @@
 
   const CFG={mistClearDur:3.9,wispFuzz:0.85,
     words:[{start:1.5,grow:.3,hold:.1,fade:1.0},{start:2.5,grow:.3,hold:.1,fade:1.0}],
-    last:{gap:.9,grow:.3,hold:.2,fade:1.1},maxEnd:5.5};   // last word starts .9 s after the one before; holds until Home is ready, at most until 5.5 s
+    last:{gap:.9,grow:.3,hold:.2,fade:1.1},maxEnd:7.5};   // last word starts .9 s after the one before; holds until Home is ready, at most until 5.5 s
   const LAYOUT=[
     {dx:-.013,dy:-.128,rot:-12.1*Math.PI/180,scale:1},
     {dx:.064,dy:.012,rot:10.2*Math.PI/180,scale:1},
