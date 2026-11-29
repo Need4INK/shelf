@@ -1,890 +1,579 @@
-/* Bibbidi Bobbidi Boo — Moonlit Mist & Smoke-Word Intro
-   Uses existing app markup, CSS classes and intro.txt.
-   The final word waits for html.ready before dissolving.
+
+/*
+  BIBBIDI BOBBIDI BOO
+  Cinematic smoke spell intro
+
+  Public API:
+    window.BibbidiIntro.ready()
+    window.BibbidiIntro.destroy()
+
+  The curtain is released only after:
+    1. The animation has completed.
+    2. The application has called ready().
 */
+
 (function () {
   'use strict';
 
-  const ov = document.getElementById('intro');
   const root = document.documentElement;
+  const reducedMotion =
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let overlay = document.getElementById('intro');
+
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'intro';
+    document.body.appendChild(overlay);
+  }
 
   let destroyed = false;
+  let appReady = false;
+  let animationComplete = false;
   let raf = 0;
+  let resizeHandler = null;
 
-  // Public API: call ready() when the app is ready.
+  // Keep the API available to the application.
   window.BibbidiIntro = {
     ready() {
-      root.classList.add('ready');
+      appReady = true;
+      tryRelease();
     },
 
     destroy() {
-      if (destroyed) return;
-      destroyed = true;
-
-      if (raf) cancelAnimationFrame(raf);
-      removeEventListener('resize', size);
-
-      if (ov) ov.remove();
-
-      root.classList.remove('intro-on');
-      root.style.removeProperty('background');
-
-      if (document.body) {
-        document.body.style.removeProperty('background');
-      }
+      cleanup();
     }
   };
 
-  if (!ov) return;
+  function cleanup() {
+    if (destroyed) return;
+    destroyed = true;
 
-  let seen = false;
+    cancelAnimationFrame(raf);
+
+    if (resizeHandler) {
+      window.removeEventListener('resize', resizeHandler);
+    }
+
+    overlay?.remove();
+    root.classList.remove('intro-on', 'misted', 'ready');
+    document.body.classList.remove('intro-on');
+
+    root.style.removeProperty('background');
+    document.body.style.removeProperty('background');
+  }
+
+  function tryRelease() {
+    if (!animationComplete || !appReady || destroyed) return;
+
+    overlay.classList.add('out');
+    root.classList.remove('intro-on');
+
+    setTimeout(() => {
+      if (!destroyed) cleanup();
+    }, 500);
+  }
+
+  // Once per browser session.
+  let alreadyShown = false;
 
   try {
-    seen = sessionStorage.getItem('intro.shown') === '1';
+    alreadyShown = sessionStorage.getItem('intro.shown') === '1';
     sessionStorage.setItem('intro.shown', '1');
   } catch (e) {}
 
-  if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    ov.remove();
+  if (alreadyShown || reducedMotion) {
+    overlay.remove();
     root.classList.remove('intro-on');
     return;
   }
 
   root.classList.add('intro-on');
+  document.body.classList.add('intro-on');
 
-  const CFG = {
-    mistClearDur: 3.9,
-    wispFuzz: 0.90,
+  Object.assign(overlay.style, {
+    position: 'fixed',
+    inset: '0',
+    width: '100vw',
+    height: '100vh',
+    height: '100dvh',
+    zIndex: '2147483647',
+    background: '#090711',
+    overflow: 'hidden',
+    pointerEvents: 'all',
+    opacity: '1',
+    visibility: 'visible'
+  });
 
-    words: [
-      { start: 1.5, grow: 0.3, hold: 0.1, fade: 1.0 },
-      { start: 2.5, grow: 0.3, hold: 0.1, fade: 1.0 }
-    ],
+  let canvas = overlay.querySelector('canvas');
 
-    last: {
-      gap: 0.9,
-      grow: 0.3,
-      hold: 0.2,
-      fade: 1.1
-    }
-  };
-
-  const LAYOUT = [
-    {
-      dx: -0.013,
-      dy: -0.128,
-      rot: -12.1 * Math.PI / 180,
-      scale: 1
-    },
-    {
-      dx: 0.064,
-      dy: 0.012,
-      rot: 10.2 * Math.PI / 180,
-      scale: 1
-    },
-    {
-      dx: 0.030,
-      dy: -0.091,
-      rot: -9.4 * Math.PI / 180,
-      scale: 2
-    }
-  ];
-
-  const FONT =
-    'IntroFell, "Palatino Linotype", "Book Antiqua", Georgia, serif';
-
-  const SLOW = location.hash === '#slowintro' ? 6 : 1;
-
-  const cv = ov.querySelector('canvas');
-  if (!cv) {
-    ov.remove();
-    root.classList.remove('intro-on');
-    return;
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    overlay.appendChild(canvas);
   }
 
-  const ctx = cv.getContext('2d');
+  const ctx = canvas.getContext('2d', {
+    alpha: false,
+    desynchronized: true
+  });
 
   let W = 1;
   let H = 1;
   let DPR = 1;
 
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const TAU = Math.PI * 2;
+  const START = 0;
+  const FOG_END = 0.8;
+  const WORD1_END = 1.6;
+  const WORD2_END = 2.5;
+  const WORD3_END = 3.5;
+  const SPELL_END = 4.5;
 
-  const sm = (a, b, v) => {
-    const x = clamp((v - a) / Math.max(0.0001, b - a), 0, 1);
-    return x * x * (3 - 2 * x);
+  const FONT =
+    'italic 600 100px IntroFell, "Palatino Linotype", "Book Antiqua", Georgia, serif';
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  const smooth = (a, b, x) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
   };
 
-  function mulberry32(seed) {
-    let a = seed >>> 0;
-
-    return function () {
-      a |= 0;
-      a = (a + 0x6D2B79F5) | 0;
-
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
+  function random(min, max) {
+    return min + Math.random() * (max - min);
   }
 
-  /* ---------- Opening mist ---------- */
+  function resize() {
+    W = Math.max(1, window.innerWidth);
+    H = Math.max(1, window.innerHeight);
+    DPR = Math.min(window.devicePixelRatio || 1, 1.5);
 
-  const mg = document.createElement('canvas');
-  const gx = mg.getContext('2d');
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
 
-  let puffs = null;
-  let spr = null;
-  let mistDone = false;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
 
-  function mistGrad(x, w, h) {
-    const g = x.createRadialGradient(0, 0, 0, 0, 0, 1);
-
-    g.addColorStop(0, '#faf7ff');
-    g.addColorStop(1, '#beb0dc');
-
-    x.save();
-    x.translate(w / 2, h * 0.46);
-    x.scale(w * 0.526, h * 0.957);
-    x.fillStyle = g;
-    x.fillRect(-2, -2, 4, 4);
-    x.restore();
+    buildWordTargets();
   }
 
-  function makeSprites() {
-    return [0, 1, 2, 3].map(() => {
-      const s = document.createElement('canvas');
-      const x = s.getContext('2d');
-
-      s.width = s.height = 128;
-
-      for (let i = 0; i < 16; i++) {
-        const a = Math.random() * 6.28;
-        const d = Math.sqrt(Math.random()) * 36;
-
-        const cx = 64 + Math.cos(a) * d;
-        const cy = 64 + Math.sin(a) * d * 0.8;
-        const r = 10 + Math.random() * 16;
-
-        const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
-
-        g.addColorStop(0, 'rgba(255,255,255,.3)');
-        g.addColorStop(0.6, 'rgba(255,255,255,.2)');
-        g.addColorStop(1, 'rgba(255,255,255,0)');
-
-        x.fillStyle = g;
-        x.fillRect(0, 0, 128, 128);
-      }
-
-      return s;
-    });
-  }
-
-  function makePuffs() {
-    const P = [];
-    const cols = 7;
-    const rows = Math.ceil(cols * H / W) + 1;
-    const cw = W / (cols - 1);
-    const ch = H / (rows - 1);
-
-    for (let j = 0; j < rows; j++) {
-      for (let i = 0; i < cols; i++) {
-        const x = (i + (Math.random() - 0.5) * 0.8) * cw;
-        const y = (j + (Math.random() - 0.5) * 0.8) * ch;
-
-        const dx = x - W / 2;
-        const dy = y - H * 0.46;
-        const L = Math.hypot(dx, dy) + 1;
-
-        P.push({
-          x,
-          y,
-          ux: dx / L,
-          uy: dy / L,
-          L,
-          s: spr[P.length % 4],
-          r: W * (0.17 + Math.random() * 0.15),
-          rot: Math.random() * 6.28,
-          spin: (Math.random() - 0.5) * 1.4,
-          ph: Math.random() * 6.28,
-          go: Math.min(1, L / (H * 0.5)) * 0.28 + Math.random() * 0.1,
-          sp: 0.55 + Math.random() * 0.6
-        });
-      }
-    }
-
-    return P;
-  }
-
-  function mistDraw(T) {
-    if (mistDone) return;
-
-    const p = T / CFG.mistClearDur;
-
-    if (p >= 1) {
-      mistDone = true;
-      puffs = null;
-
-      ov.classList.remove('mist');
-      root.classList.add('misted');
-
-      root.style.removeProperty('background');
-
-      if (document.body) {
-        document.body.style.removeProperty('background');
-      }
-
-      return;
-    }
-
-    if (!spr) spr = makeSprites();
-    if (!puffs) puffs = makePuffs();
-
-    const gw = Math.max(1, Math.min(960, Math.ceil(W * DPR)));
-    const gh = Math.max(1, Math.min(960, Math.ceil(H * DPR)));
-    const k = gw / W;
-
-    if (mg.width !== gw || mg.height !== gh) {
-      mg.width = gw;
-      mg.height = gh;
-    }
-
-    gx.globalCompositeOperation = 'source-over';
-    gx.clearRect(0, 0, gw, gh);
-    gx.fillStyle = '#fff';
-
-    gx.globalAlpha = 1 - sm(0, 0.22, p);
-
-    if (gx.globalAlpha > 0) {
-      gx.fillRect(0, 0, gw, gh);
-    }
-
-    const e = 1 - Math.pow(1 - p, 2.2);
-
-    for (const q of puffs) {
-      const a = 1 - sm(q.go, q.go + 0.5, p);
-      if (a <= 0.01) continue;
-
-      const go = (W * 0.16 + q.L * 0.45) * q.sp * e;
-
-      const x =
-        q.x +
-        q.ux * go +
-        Math.sin(p * 4.2 + q.ph) * W * 0.05 * p;
-
-      const y =
-        q.y +
-        q.uy * go * 0.8 -
-        H * 0.13 * q.sp * e;
-
-      const r = q.r * (1 + 1.1 * e);
-
-      gx.globalAlpha = a;
-      gx.save();
-      gx.translate(x * k, y * k);
-      gx.rotate(q.rot + q.spin * p);
-      gx.drawImage(q.s, -r * k, -r * k, r * 2 * k, r * 2 * k);
-      gx.restore();
-    }
-
-    gx.globalAlpha = 1;
-    gx.globalCompositeOperation = 'source-in';
-
-    mistGrad(gx, gw, gh);
-
-    gx.globalCompositeOperation = 'source-over';
-
-    ctx.drawImage(mg, 0, 0, W, H);
-    ov.classList.remove('mist');
-
-    const f = Math.pow(1 - p, 2);
-    const col =
-      `rgb(${14 + 176 * f | 0},${4 + 172 * f | 0},${22 + 198 * f | 0})`;
-
-    root.style.setProperty('background', col, 'important');
-
-    if (document.body) {
-      document.body.style.setProperty('background', col, 'important');
-    }
-  }
-
-  /* ---------- Fuzzy multi-lobed wisp sprites ---------- */
-
-  const wispSprites = (function (fuzz) {
-    const f = clamp(fuzz, 0.2, 2.5);
-    const diff = 0.65 + 0.35 * f;
-
-    return [0, 1, 2, 3, 4, 5, 6, 7].map(idx => {
-      const s = document.createElement('canvas');
-      s.width = s.height = 64;
-
-      const x = s.getContext('2d');
-
-      for (let i = 0; i < 6; i++) {
-        const ang = (i / 6) * Math.PI * 2 + idx * 0.71;
-        const dist = (4.5 + ((i * 3 + idx) % 4) * 2.8) * diff;
-
-        const cx = 32 + Math.cos(ang) * dist;
-        const cy = 32 + Math.sin(ang) * dist;
-        const rad = (11.5 + ((i + idx) % 3) * 3.4) * diff;
-
-        const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad);
-
-        g.addColorStop(0, 'rgba(252,249,255,.44)');
-        g.addColorStop(0.35, 'rgba(232,224,248,.25)');
-        g.addColorStop(0.7, 'rgba(196,180,228,.08)');
-        g.addColorStop(1, 'rgba(196,180,228,0)');
-
-        x.fillStyle = g;
-        x.fillRect(0, 0, 64, 64);
-      }
-
-      const core = x.createRadialGradient(32, 32, 0, 32, 32, 16 * diff);
-
-      core.addColorStop(0, 'rgba(246,240,255,.36)');
-      core.addColorStop(0.55, 'rgba(218,204,245,.14)');
-      core.addColorStop(1, 'rgba(218,204,245,0)');
-
-      x.fillStyle = core;
-      x.fillRect(0, 0, 64, 64);
-
-      return s;
-    });
-  })(CFG.wispFuzz);
-
-  function makePuffCloudNodes(fs, wordWidth, index) {
-    const rand = mulberry32(7331 + index * 2111);
-    const nodes = [];
-    const count = 26;
-
-    const rx = clamp((wordWidth / Math.max(1, fs)) * 0.14, 0.18, 0.30);
-    const ry = 0.17;
-
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.45;
-      const d = Math.pow(rand(), 0.58);
-
-      nodes.push({
-        nx: Math.cos(a) * d * rx,
-        ny: Math.sin(a) * d * ry,
-        vx: Math.cos(a) * (0.10 + rand() * 0.12),
-        vy: Math.sin(a) * (0.09 + rand() * 0.11) - (0.03 + rand() * 0.035),
-        baseR: 0.26 + rand() * 0.12,
-        ph: rand() * Math.PI * 2,
-        alpha: 0.42 + rand() * 0.24
-      });
-    }
-
-    return nodes;
-  }
-
-  function buildWordModel(text, index, spec) {
-    const baseFs = Math.min(W * 0.1725, H * 0.1725);
-    const fs = baseFs * spec.scale;
-    const fuzz = clamp(CFG.wispFuzz, 0.2, 2.5);
-
-    const normFs = baseFs * Math.pow(spec.scale, 0.55);
-    const densityScale = 1 / Math.pow(Math.max(0.5, spec.scale), 0.45);
-    const fuzzAlphaScale = 1 / Math.pow(fuzz, 0.52);
-
-    const sFs = Math.min(normFs, 96);
-    const mctx = document.createElement('canvas').getContext('2d');
-
-    mctx.font = `italic 600 ${sFs.toFixed(2)}px ${FONT}`;
-
-    const mw = Math.max(20, mctx.measureText(text).width);
-
-    const rawW = mw + sFs * 1.1;
-    const rawH = sFs * 1.75;
-    const fit = Math.min(1, 220 / Math.max(rawW, rawH));
-
-    const bw = Math.max(48, Math.ceil(rawW * fit));
-    const bh = Math.max(48, Math.ceil(rawH * fit));
-    const drawFs = sFs * fit;
-    const worldScale = fs / drawFs;
-
+  // --------------------------------------------------
+  // Smoke particle system
+  // --------------------------------------------------
+
+  const PARTICLE_COUNT = () =>
+    W < 600 ? 1050 : 2100;
+
+  let particles = [];
+  let targets = {
+    first: [],
+    second: [],
+    final: []
+  };
+
+  function makeWordTarget(word, scale = 1) {
     const off = document.createElement('canvas');
-    off.width = bw;
-    off.height = bh;
+    const oc = off.getContext('2d');
 
-    const octx = off.getContext('2d');
+    const fontSize = Math.min(W * 0.155, H * 0.17, 150) * scale;
 
-    octx.font = `italic 600 ${drawFs.toFixed(2)}px ${FONT}`;
-    octx.textAlign = 'center';
-    octx.textBaseline = 'middle';
-    octx.fillStyle = '#fff';
-    octx.fillText(text, bw * 0.5, bh * 0.52);
+    off.width = Math.ceil(Math.min(W * 0.92, fontSize * word.length * 0.9));
+    off.height = Math.ceil(fontSize * 2.2);
 
-    const data = octx.getImageData(0, 0, bw, bh).data;
-    const total = bw * bh;
+    oc.font = `italic 600 ${fontSize}px IntroFell, "Palatino Linotype", "Book Antiqua", Georgia, serif`;
+    oc.textAlign = 'center';
+    oc.textBaseline = 'middle';
+    oc.fillStyle = '#fff';
+    oc.fillText(word, off.width / 2, off.height / 2);
 
-    const visited = new Uint8Array(total);
-    const queue = new Int32Array(total);
+    const image = oc.getImageData(0, 0, off.width, off.height);
+    const points = [];
 
-    let head = 0;
-    let tail = 0;
+    // Invisible text mask: particles use it only as a target.
+    const step = W < 600 ? 3 : 2.5;
 
-    const push = n => {
-      if (!visited[n] && data[n * 4 + 3] < 48) {
-        visited[n] = 1;
-        queue[tail++] = n;
-      }
-    };
+    for (let y = 0; y < off.height; y += step) {
+      for (let x = 0; x < off.width; x += step) {
+        const alpha = image.data[(y * off.width + x) * 4 + 3];
 
-    for (let x = 0; x < bw; x++) {
-      push(x);
-      push((bh - 1) * bw + x);
-    }
-
-    for (let y = 0; y < bh; y++) {
-      push(y * bw);
-      push(y * bw + bw - 1);
-    }
-
-    while (head < tail) {
-      const cur = queue[head++];
-      const cx = cur % bw;
-      const cy = (cur / bw) | 0;
-
-      if (cx > 0) push(cur - 1);
-      if (cx + 1 < bw) push(cur + 1);
-      if (cy > 0) push(cur - bw);
-      if (cy + 1 < bh) push(cur + bw);
-    }
-
-    const rand = mulberry32(5501 + index * 4099);
-    const step = Math.max(1.8, drawFs / 32);
-    const rawPts = [];
-
-    for (let y = 1; y < bh - 1; y += step) {
-      for (let x = 1; x < bw - 1; x += step) {
-        const idx = Math.round(y) * bw + Math.round(x);
-        const aVal = data[idx * 4 + 3];
-
-        if (aVal > 84 && !visited[idx]) {
-          rawPts.push({
-            x: (x - bw * 0.5) * worldScale,
-            y: (y - bh * 0.52) * worldScale,
-            baseR: normFs * (0.088 + rand() * 0.056),
-            core: (aVal < 215 ? 0.56 : 0.88) * densityScale * 0.64 * fuzzAlphaScale,
-            ph: rand() * Math.PI * 2,
-            ang: rand() * Math.PI * 2,
-            sprIdx: Math.floor(rand() * wispSprites.length)
+        if (alpha > 90) {
+          points.push({
+            x: x - off.width / 2,
+            y: y - off.height / 2
           });
         }
       }
     }
 
-    const maxPts = Math.round(520 * Math.pow(densityScale, 0.6));
+    return points;
+  }
 
-    const pts =
-      rawPts.length > maxPts
-        ? rawPts.filter(() => rand() < maxPts / rawPts.length)
-        : rawPts;
+  function buildWordTargets() {
+    targets.first = makeWordTarget('BIBBIDI', 1);
+    targets.second = makeWordTarget('BOBBIDI', 1);
+    targets.final = makeWordTarget('BOO!', 1.24);
 
-    const halo = document.createElement('canvas');
-    halo.width = bw;
-    halo.height = bh;
+    const count = PARTICLE_COUNT();
 
-    const hx = halo.getContext('2d');
+    particles = Array.from({ length: count }, () => ({
+      x: W / 2 + random(-W * 0.42, W * 0.42),
+      y: H / 2 + random(-H * 0.4, H * 0.4),
 
-    hx.save();
-    hx.font = `italic 600 ${drawFs.toFixed(2)}px ${FONT}`;
-    hx.textAlign = 'center';
-    hx.textBaseline = 'middle';
-    hx.shadowColor = '#c3b4e2';
-    hx.shadowBlur = Math.max(8, drawFs * 0.26);
-    hx.fillStyle = `rgba(235,228,250,${(0.20 * densityScale).toFixed(3)})`;
-    hx.fillText(text, bw * 0.5, bh * 0.52);
-    hx.restore();
+      vx: random(-0.4, 0.4),
+      vy: random(-0.4, 0.4),
 
-    hx.save();
-    hx.globalCompositeOperation = 'destination-in';
-    hx.translate(bw * 0.5, bh * 0.5);
-    hx.scale(bw * 0.5, bh * 0.5);
+      size: random(3, 10),
+      alpha: random(0.18, 0.7),
+      phase: random(0, TAU),
+      speed: random(0.6, 1.5),
+      seed: random(0, 1000)
+    }));
+  }
 
-    const mk = hx.createRadialGradient(0, 0, 0.58, 0, 0, 1);
+  // --------------------------------------------------
+  // Soft vapor rendering
+  // --------------------------------------------------
 
-    mk.addColorStop(0, 'rgba(255,255,255,1)');
-    mk.addColorStop(0.65, 'rgba(255,255,255,.35)');
-    mk.addColorStop(1, 'rgba(255,255,255,0)');
+  function drawVapor(x, y, radius, alpha, phase) {
+    const pulse = 1 + Math.sin(phase) * 0.12;
+    const r = radius * pulse;
 
-    hx.fillStyle = mk;
-    hx.beginPath();
-    hx.arc(0, 0, 1, 0, Math.PI * 2);
-    hx.fill();
-    hx.restore();
+    const gradient = ctx.createRadialGradient(
+      x, y, 0,
+      x, y, r
+    );
 
-    const puffBuf = document.createElement('canvas');
-    puffBuf.width = puffBuf.height = 280;
+    gradient.addColorStop(0, `rgba(249,245,255,${alpha * 0.38})`);
+    gradient.addColorStop(0.24, `rgba(220,203,255,${alpha * 0.25})`);
+    gradient.addColorStop(0.55, `rgba(169,134,245,${alpha * 0.11})`);
+    gradient.addColorStop(1, 'rgba(169,134,245,0)');
 
-    const worldWordW = mw * (fs / sFs);
-    const puffDrawW = Math.max(worldWordW * 1.9, fs * 3.5);
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+  }
+
+  function targetFor(points, index) {
+    if (!points.length) return { x: W / 2, y: H / 2 };
+
+    const p = points[index % points.length];
 
     return {
-      index,
-      fs,
-      dx: spec.dx,
-      dy: spec.dy,
-      rot: spec.rot,
-      pts,
-      halo,
-      haloW: bw * worldScale,
-      haloH: bh * worldScale,
-      puffBuf,
-      puffCtx: puffBuf.getContext('2d'),
-      puffNodes: makePuffCloudNodes(fs, worldWordW, index),
-      puffDrawW,
-      puffDrawH: Math.max(fs * 3.1, puffDrawW * 0.88)
+      x: W / 2 + p.x,
+      y: H / 2 + p.y - H * 0.015
     };
   }
 
-  function drawWord(it, now) {
-    const tm = it.t;
-    const age = now - tm.start;
-    const totalDur = tm.grow + tm.hold + tm.fade;
+  function interpolateTarget(a, b, amount, swirl, index, time) {
+    const angle = time * 2.1 + index * 0.017;
+    const radius = Math.sin(amount * Math.PI) * swirl;
 
-    if (age < 0 || age > totalDur) return;
+    return {
+      x: a.x + (b.x - a.x) * amount +
+        Math.cos(angle) * radius,
 
-    if (!it.m) {
-      it.m = buildWordModel(it.w, it.i, it.spec);
-    }
+      y: a.y + (b.y - a.y) * amount +
+        Math.sin(angle) * radius
+    };
+  }
 
-    const model = it.m;
-    const idx = it.i;
+  function updateParticle(p, target, time, energy = 1) {
+    const dx = target.x - p.x;
+    const dy = target.y - p.y;
 
-    const cx = W * 0.5 + model.dx * W;
-    const cy = H * 0.5 + model.dy * H;
+    // Organic curl field: prevents rigid, mechanical movement.
+    const n1 = Math.sin(p.y * 0.012 + time * 1.7 + p.seed);
+    const n2 = Math.cos(p.x * 0.010 - time * 1.4 + p.seed);
 
-    const conv = 1 - sm(0, 0.18, age);
-    const sc = 0.82 + 0.32 * sm(0, Math.max(0.05, tm.grow), age);
+    const curlX = n1 * 0.8 * energy;
+    const curlY = n2 * 0.8 * energy;
 
-    const inHold = age >= tm.grow && age < tm.grow + tm.hold;
+    p.vx += dx * 0.009 + curlX * 0.06;
+    p.vy += dy * 0.009 + curlY * 0.06;
 
-    const holdElapsed = clamp(age - tm.grow, 0, tm.hold);
+    p.vx *= 0.91;
+    p.vy *= 0.91;
 
-    const puffAge = Math.max(0, age - (tm.grow + tm.hold));
-    const p = clamp(puffAge / Math.max(0.01, tm.fade), 0, 1);
+    p.x += p.vx;
+    p.y += p.vy;
+  }
 
-    const tremorAmp = inHold
-      ? 1
-      : (puffAge > 0 ? Math.max(0, 1 - p * 4.5) : 0.2 * sm(tm.grow * 0.4, tm.grow, age));
+  // --------------------------------------------------
+  // Opening veil: full-screen layered fog
+  // --------------------------------------------------
 
-    const tx = Math.sin(now * 28 + idx) * 1.1 * tremorAmp;
-    const ty = Math.cos(now * 23 + idx) * 0.9 * tremorAmp;
+  function drawOpeningFog(time) {
+    const fade = 1 - smooth(0, FOG_END, time);
 
-    const wispAlpha = sm(0, 0.15, age) * (1 - sm(0, 0.25, p));
-    const fuzz = clamp(CFG.wispFuzz, 0.2, 2.5);
+    if (fade <= 0) return;
 
     ctx.save();
-    ctx.translate(cx + tx, cy + ty);
-    ctx.rotate(model.rot);
+    ctx.globalCompositeOperation = 'source-over';
 
-    if (wispAlpha > 0.002) {
-      ctx.save();
-      ctx.scale(sc, sc);
+    // Opaque opening veil.
+    ctx.fillStyle = `rgba(246,242,255,${fade})`;
+    ctx.fillRect(0, 0, W, H);
 
-      ctx.globalAlpha =
-        wispAlpha * (inHold ? 0.94 + 0.08 * Math.sin(now * 14 + idx) : 0.84);
+    // Multiple overlapping vapor masses.
+    for (let i = 0; i < 38; i++) {
+      const phase = i * 2.17;
+      const x =
+        W * (0.5 + Math.sin(phase + time * 0.32) * 0.48);
 
-      ctx.drawImage(
-        model.halo,
-        -model.haloW * 0.5,
-        -model.haloH * 0.5,
-        model.haloW,
-        model.haloH
-      );
+      const y =
+        H * (0.5 + Math.cos(phase * 1.4 + time * 0.24) * 0.46);
 
-      const scatter = model.fs * 0.56 * conv * (0.65 + 0.35 * fuzz);
-      const driftAmt = model.fs * 0.024 * (0.65 + 0.35 * fuzz);
+      const radius = Math.max(W, H) * randomFogRadius(i);
 
-      for (const pt of model.pts) {
-        const wx =
-          pt.x +
-          Math.cos(pt.ang) * scatter +
-          Math.sin(now * 2.4 + pt.ph) * driftAmt;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
 
-        const wy =
-          pt.y +
-          Math.sin(pt.ang) * scatter +
-          Math.cos(now * 2.1 + pt.ph) * driftAmt -
-          holdElapsed * model.fs * 0.013;
+      g.addColorStop(0, `rgba(255,255,255,${0.17 * fade})`);
+      g.addColorStop(0.4, `rgba(222,211,247,${0.11 * fade})`);
+      g.addColorStop(1, 'rgba(210,194,241,0)');
 
-        const r = pt.baseR * fuzz * (1 + conv * 0.55);
-
-        ctx.globalAlpha = clamp(wispAlpha * pt.core, 0, 1);
-
-        ctx.drawImage(
-          wispSprites[pt.sprIdx % wispSprites.length],
-          wx - r,
-          wy - r,
-          r * 2,
-          r * 2
-        );
-      }
-
-      ctx.restore();
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
     }
 
-    if (puffAge > 0) {
-      const puffAlpha = sm(0, 0.2, p) * (1 - sm(0.32, 1, p));
+    ctx.restore();
+  }
 
-      if (puffAlpha > 0.002) {
-        const pc = model.puffCtx;
+  function randomFogRadius(i) {
+    return 0.12 + ((i * 37) % 17) / 100;
+  }
 
-        pc.clearRect(0, 0, 280, 280);
-        pc.globalCompositeOperation = 'source-over';
+  // --------------------------------------------------
+  // Continuous spell choreography
+  // --------------------------------------------------
 
-        if (!spr) spr = makeSprites();
+  function drawSmokeWord(time, points, alpha, energy, scale = 1) {
+    if (!points.length || alpha <= 0) return;
 
-        const swell = 1 + 0.45 * sm(0, 1, p);
-        const nodes = model.puffNodes;
+    const count = particles.length;
 
-        for (let i = 0; i < nodes.length; i++) {
-          const q = nodes[i];
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
 
-          const px =
-            140 +
-            (q.nx + q.vx * p + Math.sin(p * 3.4 + q.ph) * 0.032 * p) * 280;
+    for (let i = 0; i < count; i++) {
+      const p = particles[i];
+      const target = targetFor(points, i);
 
-          const py =
-            140 +
-            (q.ny + q.vy * p + Math.cos(p * 3 + q.ph) * 0.032 * p) * 280;
+      updateParticle(p, target, time, energy);
 
-          const rad = q.baseR * swell * 140;
+      const distance = Math.hypot(target.x - p.x, target.y - p.y);
+      const near = 1 - clamp(distance / 150, 0, 1);
 
-          pc.save();
-          pc.translate(px, py);
-          pc.rotate(q.ph + p);
-          pc.globalAlpha = q.alpha;
+      const visibility = alpha * (0.24 + near * 0.76) * p.alpha;
 
-          pc.drawImage(
-            spr[i % 4],
-            -rad,
-            -rad,
-            rad * 2,
-            rad * 2
-          );
+      const radius = p.size * (0.65 + near * 0.8) * scale;
 
-          pc.restore();
-        }
+      drawVapor(
+        p.x,
+        p.y,
+        radius,
+        visibility,
+        time * p.speed + p.phase
+      );
 
-        pc.globalCompositeOperation = 'destination-in';
-
-        const ef = pc.createRadialGradient(140, 140, 28, 140, 140, 136);
-
-        ef.addColorStop(0, 'rgba(255,255,255,1)');
-        ef.addColorStop(0.55, 'rgba(255,255,255,.52)');
-        ef.addColorStop(0.85, 'rgba(255,255,255,.12)');
-        ef.addColorStop(1, 'rgba(255,255,255,0)');
-
-        pc.fillStyle = ef;
-        pc.beginPath();
-        pc.arc(140, 140, 136, 0, Math.PI * 2);
-        pc.fill();
-
-        ctx.globalAlpha = puffAlpha;
-
-        ctx.drawImage(
-          model.puffBuf,
-          -model.puffDrawW * 0.5,
-          -model.puffDrawH * 0.5,
-          model.puffDrawW,
-          model.puffDrawH
-        );
+      // Fine drifting vapor highlights.
+      if (i % 7 === 0) {
+        ctx.fillStyle = `rgba(249,245,255,${visibility * 0.22})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(0.6, radius * 0.12), 0, TAU);
+        ctx.fill();
       }
     }
 
     ctx.restore();
   }
 
-  let seq = [];
+  function drawTransformation(time, from, to, progress, energy) {
+    const count = particles.length;
 
-  function size() {
-    W = Math.max(1, innerWidth);
-    H = Math.max(1, innerHeight);
-    DPR = Math.min(devicePixelRatio || 1, 1.5);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
 
-    cv.width = Math.round(W * DPR);
-    cv.height = Math.round(H * DPR);
+    for (let i = 0; i < count; i++) {
+      const p = particles[i];
 
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      const a = targetFor(from, i);
+      const b = targetFor(to, i);
 
-    puffs = null;
-
-    for (const it of seq) {
-      it.m = null;
-    }
-  }
-
-  size();
-  addEventListener('resize', size);
-
-  /* ---------- Load words from intro.txt ---------- */
-
-  const parse = t =>
-    t.split(/\r?\n/).map(w => w.trim()).filter(Boolean).slice(0, 6);
-
-  let words = null;
-
-  try {
-    words = JSON.parse(localStorage.getItem('intro.words') || 'null');
-  } catch (e) {}
-
-  if (!Array.isArray(words) || !words.length) {
-    words = ['bibiddi', 'bobiddi', 'boo'];
-  }
-
-  const fresh = fetch('intro.txt', { cache: 'no-store' })
-    .then(r => r.ok ? r.text() : null)
-    .then(t => {
-      const w = t && parse(t);
-
-      if (w && w.length) {
-        try {
-          localStorage.setItem('intro.words', JSON.stringify(w));
-        } catch (e) {}
-
-        return w;
-      }
-
-      return null;
-    })
-    .catch(() => null);
-
-  function setWords(list) {
-    const n = list.length;
-
-    seq = list.map((w, i) => {
-      const fin = i === n - 1 && n > 1;
-
-      const base = CFG.words[i] || {
-        start: CFG.words[0].start + i * 1.0,
-        grow: 0.3,
-        hold: 0.1,
-        fade: 1.0
-      };
-
-      return {
-        w: String(w),
+      const target = interpolateTarget(
+        a,
+        b,
+        progress,
+        W * 0.075,
         i,
-        spec: fin ? LAYOUT[2] : LAYOUT[i % 2],
-        fin,
-        t: fin ? null : { ...base },
-        m: null
-      };
-    });
+        time
+      );
 
-    const L = seq[n - 1];
+      updateParticle(p, target, time, energy);
 
-    if (L.fin) {
-      const prev = seq[n - 2].t;
+      const distance = Math.hypot(target.x - p.x, target.y - p.y);
+      const near = 1 - clamp(distance / 170, 0, 1);
 
-      L.t = {
-        start: prev.start + CFG.last.gap,
-        grow: CFG.last.grow,
-        hold: CFG.last.hold,
-        fade: CFG.last.fade
-      };
+      const radius = p.size * (0.7 + near * 0.85);
+
+      drawVapor(
+        p.x,
+        p.y,
+        radius,
+        (0.35 + near * 0.65) * p.alpha,
+        time * p.speed + p.phase
+      );
     }
+
+    ctx.restore();
   }
 
-  setWords(words);
+  // --------------------------------------------------
+  // Final release: BOO! becomes an expanding cloud
+  // --------------------------------------------------
 
-  /* ---------- Animation clock ---------- */
+  function drawFinalRelease(time) {
+    const progress = clamp((time - WORD3_END) / (SPELL_END - WORD3_END), 0, 1);
+    const expand = smooth(0, 1, progress);
 
-  let T = 0;
-  let lastTs = 0;
-  let wordsOn = false;
-  let out = false;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
 
-  function frame(now) {
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+
+      const angle = p.phase + p.seed;
+      const velocity = 1.5 + (i % 13) * 0.12;
+
+      p.vx += Math.cos(angle) * 0.12 * velocity;
+      p.vy += Math.sin(angle) * 0.12 * velocity;
+
+      p.vx *= 0.985;
+      p.vy *= 0.985;
+
+      p.x += p.vx * (1 + expand * 3);
+      p.y += p.vy * (1 + expand * 3);
+
+      const alpha = (1 - smooth(0.05, 1, progress)) * p.alpha;
+      const radius = p.size * (1 + expand * 1.7);
+
+      drawVapor(
+        p.x,
+        p.y,
+        radius,
+        alpha,
+        time * p.speed + p.phase
+      );
+    }
+
+    ctx.restore();
+  }
+
+  // --------------------------------------------------
+  // Main animation loop
+  // --------------------------------------------------
+
+  let startTime = 0;
+  let lastTime = 0;
+  let clock = 0;
+
+  function frame(timestamp) {
     if (destroyed) return;
 
-    const dt = lastTs
-      ? Math.min(0.05, Math.max(0, (now - lastTs) / 1000)) / SLOW
-      : 0;
-
-    lastTs = now;
-    T += dt;
-
-    ctx.clearRect(0, 0, W, H);
-
-    ctx.fillStyle = '#0e0416';
-    ctx.fillRect(0, 0, W, H);
-
-    mistDraw(T);
-
-    const L = seq[seq.length - 1];
-    const lt = L.t;
-
-    if (wordsOn) {
-      /*
-        The final word holds until the app adds html.ready.
-        There is deliberately no timeout: the intro cannot reveal
-        the app before the app itself says it is ready.
-      */
-
-      if (
-        T >= lt.start + lt.grow + lt.hold &&
-        !out &&
-        !root.classList.contains('ready')
-      ) {
-        lt.hold += dt;
-      }
-
-      for (const it of seq) {
-        drawWord(it, T);
-      }
-
-      if (
-        !out &&
-        T > lt.start + lt.grow + lt.hold + 0.25
-      ) {
-        out = true;
-        ov.classList.add('out');
-        root.classList.remove('intro-on');
-      }
-
-      if (
-        out &&
-        mistDone &&
-        T > lt.start + lt.grow + lt.hold + lt.fade
-      ) {
-        ov.remove();
-        return;
-      }
+    if (!startTime) {
+      startTime = timestamp;
+      lastTime = timestamp;
     }
 
-    raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.033, (timestamp - lastTime) / 1000);
+    lastTime = timestamp;
+    clock += dt;
+
+    const time = clock;
+
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#090711';
+    ctx.fillRect(0, 0, W, H);
+
+    // Atmospheric background.
+    const atmosphere = ctx.createRadialGradient(
+      W * 0.5, H * 0.48, 0,
+      W * 0.5, H * 0.48, Math.max(W, H) * 0.72
+    );
+
+    atmosphere.addColorStop(0, '#171020');
+    atmosphere.addColorStop(0.6, '#0e0917');
+    atmosphere.addColorStop(1, '#090711');
+
+    ctx.fillStyle = atmosphere;
+    ctx.fillRect(0, 0, W, H);
+
+    if (time < FOG_END) {
+      drawOpeningFog(time);
+    }
+
+    if (time >= FOG_END && time < WORD1_END) {
+      const a = smooth(FOG_END, FOG_END + 0.3, time);
+      drawSmokeWord(time, targets.first, a, 1.0);
+    }
+
+    if (time >= WORD1_END && time < WORD2_END) {
+      const p = smooth(WORD1_END, WORD2_END, time);
+      drawTransformation(time, targets.first, targets.second, p, 1.25);
+    }
+
+    if (time >= WORD2_END && time < WORD3_END) {
+      const p = smooth(WORD2_END, WORD2_END + 0.55, time);
+      drawTransformation(time, targets.second, targets.final, p, 1.65);
+    }
+
+    if (time >= WORD3_END && time < SPELL_END) {
+      drawFinalRelease(time);
+    }
+
+    // Subtle atmospheric particles remain on the dark curtain.
+    if (time >= SPELL_END) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (let i = 0; i < 65; i++) {
+        const x = (i * 173.3 + time * (i % 3 + 2)) % W;
+        const y = (i * 97.7 + Math.sin(time + i) * 8) % H;
+        const a = 0.04 * (1 - (time - SPELL_END) * 0.12);
+
+        if (a > 0) {
+          ctx.fillStyle = `rgba(220,203,255,${a})`;
+          ctx.beginPath();
+          ctx.arc(x, y, 1.1, 0, TAU);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    if (time >= SPELL_END && !animationComplete) {
+      animationComplete = true;
+      tryRelease();
+    }
+
+    if (!destroyed) {
+      raf = requestAnimationFrame(frame);
+    }
+  }
+
+  resizeHandler = resize;
+  window.addEventListener('resize', resizeHandler, { passive: true });
+
+  resize();
+
+  // Allow the custom font to load without blocking the curtain.
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      if (!destroyed) buildWordTargets();
+    });
   }
 
   raf = requestAnimationFrame(frame);
-
-  /* ---------- Wait for fonts and latest words ---------- */
-
-  const font = document.fonts
-    ? document.fonts.load('italic 64px IntroFell').catch(() => {})
-    : null;
-
-  Promise.race([
-    Promise.all([
-      font,
-      Promise.race([
-        fresh,
-        new Promise(resolve => setTimeout(resolve, 350))
-      ])
-    ]),
-    new Promise(resolve => setTimeout(resolve, 500))
-  ]).then(([, w] = []) => {
-    if (destroyed) return;
-
-    if (Array.isArray(w) && w.length) {
-      setWords(w);
-    }
-
-    wordsOn = true;
-  });
 
 })();
