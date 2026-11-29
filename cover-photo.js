@@ -22,9 +22,9 @@ const CoverPhoto = (() => {
 #cph button:disabled{opacity:.5}
 #cph .cph-bot{display:flex;gap:18px;align-items:center;margin:14px 6px 0}
 /* the two sliders sit within the height of the book preview */
-#cph .cph-pv{width:100px;flex:none;cursor:default}
-#cph button.cph-rot{flex:none;align-self:flex-start;min-height:34px;padding:0 14px;font-size:16px}
-#cph .cph-ctl{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-around;align-self:stretch;padding:6px 0}
+#cph .cph-pv{width:100px;flex:none;cursor:default}   /* width set in JS: as tall as the controls */
+#cph button.cph-rot{flex:none;align-self:stretch;min-height:34px;padding:0 14px;font-size:16px;margin-bottom:6px}
+#cph .cph-ctl{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between}
 #cph .cph-lbl{display:flex;justify-content:space-between;align-items:baseline;font:400 15px/1.1 "IM Fell English SC",Georgia,serif;color:#f1cf7c;margin:0}
 #cph .cph-lbl i{font:italic 14px "EB Garamond",Georgia,serif;color:#c4a2b4}
 #cph .cph-sl{display:flex;align-items:center;gap:8px;height:34px;margin-top:2px}
@@ -297,7 +297,7 @@ const CoverPhoto = (() => {
         <div class="cph-wrap"><canvas></canvas></div>
         <div class="cph-bot">${pv ? `<div class="bk cph-pv">${bookFrameHTML()}</div>` : ''}
           <div class="cph-ctl">
-            <button class="cph-rot" aria-label="Turn the photo a quarter turn">↻ 90°</button>
+            <button class="cph-rot" aria-label="Turn the photo a quarter turn">Rotate ↻ 90°</button>
             <div class="cph-lbl"><span>Brightness</span><i data-v="br">0%</i></div>
             <div class="cph-sl">${sun(16)}<input type="range" min="-50" max="50" step="1" value="0" data-k="br" aria-label="Brightness">${sun(24)}</div>
             <div class="cph-lbl"><span>Contrast</span><i data-v="ct">0%</i></div>
@@ -318,6 +318,9 @@ const CoverPhoto = (() => {
       box.querySelector('p').textContent = (start === 'full' ? 'Drag a corner to crop' : found ? 'Found it — drag a corner to adjust' : 'Drag the gold corners onto the cover') + ' · pinch to zoom';
       // live preview: a small straightened copy inside the standard book
       const tone = { br: 0, ct: 0 }, pvEl = box.querySelector('.cph-pv');
+      // the book preview: as tall as the Rotate button + sliders next to it
+      if (pvEl) { const ctl = box.querySelector('.cph-ctl'), size = () => { const h = ctl.offsetHeight; if (h) pvEl.style.width = Math.round(h * 151 / 179) + 'px'; };
+        size(); new ResizeObserver(size).observe(ctl); }
       let pvT = 0, pvURL = null;
       const preview = () => { if (!pvEl) return; clearTimeout(pvT); pvT = setTimeout(() => {
         const c = straighten(src, q, { w: 150, h: 225, fast: true, canvas: true, br: tone.br, ct: tone.ct });
