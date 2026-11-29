@@ -4,8 +4,25 @@
 (function () {
   'use strict';
 
+  const root = document.documentElement;
   const ov = document.getElementById('intro');
-  if (!ov) return;
+
+  function cleanupIntro() {
+    try {
+      if (ov && ov.parentNode) ov.remove();
+    } catch (e) {}
+    try {
+      root.classList.remove('intro-on');
+      root.classList.add('misted');
+      root.style.removeProperty('background');
+      if (document.body) document.body.style.removeProperty('background');
+    } catch (e) {}
+  }
+
+  if (!ov) {
+    cleanupIntro();
+    return;
+  }
 
   let seen = false;
   try {
@@ -13,31 +30,37 @@
     sessionStorage.setItem('intro.shown', '1');
   } catch (e) {}
 
-  if (seen || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
-    ov.remove();
-    document.documentElement.classList.remove('intro-on');
+  let reducedMotion = false;
+  try {
+    reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch (e) {}
+
+  if (seen || reducedMotion) {
+    cleanupIntro();
     return;
   }
-
-  document.documentElement.classList.add('intro-on');
 
   const cv = ov.querySelector('canvas');
-  if (!cv) {
-    ov.remove();
-    document.documentElement.classList.remove('intro-on');
+  const c = cv && cv.getContext ? cv.getContext('2d') : null;
+  if (!cv || !c) {
+    cleanupIntro();
     return;
   }
 
-  const c = cv.getContext('2d');
+  root.classList.add('intro-on');
+
   const D = Math.min(window.devicePixelRatio || 1, 2);
-  let W = 0;
-  let H = 0;
+  let W = Math.max(1, window.innerWidth || 390);
+  let H = Math.max(1, window.innerHeight || 844);
+  let puffs = null;
+  let spr = null;
+  let wispSprites = null;
 
   const size = () => {
-    W = Math.max(1, window.innerWidth);
-    H = Math.max(1, window.innerHeight);
-    cv.width = Math.round(W * D);
-    cv.height = Math.round(H * D);
+    W = Math.max(1, window.innerWidth || 390);
+    H = Math.max(1, window.innerHeight || 844);
+    cv.width = Math.max(1, Math.round(W * D));
+    cv.height = Math.max(1, Math.round(H * D));
     c.setTransform(D, 0, 0, D, 0, 0);
     puffs = null;
   };
@@ -51,15 +74,11 @@
   const BEAT = 0.28;
   const FORM = 0.68;
 
-  const root = document.documentElement;
   const mS = performance.now();
   const started = mS;
   const mg = document.createElement('canvas');
   const gx = mg.getContext('2d');
 
-  let puffs = null;
-  let spr = null;
-  let wispSprites = null;
   let begun = 0;
   let seq = [];
   let t0 = 0;
@@ -99,8 +118,8 @@
   function makeSprites() {
     return [0, 1, 2, 3].map(() => {
       const s = document.createElement('canvas');
-      const x = s.getContext('2d');
       s.width = s.height = 128;
+      const x = s.getContext('2d');
       for (let i = 0; i < 16; i++) {
         const a = Math.random() * 6.28;
         const d = Math.sqrt(Math.random()) * 36;
@@ -121,7 +140,7 @@
   function makePuffs() {
     const P = [];
     const cols = 7;
-    const rows = Math.ceil(cols * H / Math.max(1, W)) + 1;
+    const rows = Math.min(40, Math.ceil(cols * H / Math.max(1, W)) + 1);
     const cw = W / Math.max(1, cols - 1);
     const ch = H / Math.max(1, rows - 1);
     for (let j = 0; j < rows; j++) {
@@ -165,8 +184,8 @@
     if (!spr) spr = makeSprites();
     if (!puffs) puffs = makePuffs();
 
-    const gw = Math.ceil(W);
-    const gh = Math.ceil(H);
+    const gw = Math.max(1, Math.ceil(W));
+    const gh = Math.max(1, Math.ceil(H));
     const k = gw / Math.max(1, W);
     if (mg.width !== gw || mg.height !== gh) {
       mg.width = gw;
@@ -279,6 +298,7 @@
   }
 
   function wisps(word, k, index) {
+    const safeWord = String(word || '').slice(0, 24);
     const scale = k || 1;
     const baseFs = Math.min(66, W * 0.165);
     let fs = baseFs * scale;
@@ -290,9 +310,9 @@
     const oc = document.createElement('canvas');
     const o = oc.getContext('2d');
     setF(o);
-    const width = () => [...word].reduce((a, ch) => a + o.measureText(ch).width, 0) + GAP * fs * ([...word].length - 1);
+    const width = () => [...safeWord].reduce((a, ch) => a + o.measureText(ch).width, 0) + GAP * fs * ([...safeWord].length - 1);
     let mw = width();
-    if (mw > W * 0.8) {
+    if (mw > W * 0.8 && mw > 0) {
       fs *= W * 0.8 / mw;
       setF(o);
       mw = width();
@@ -302,13 +322,13 @@
     const normFs = baseFs * Math.pow(effectiveScale, 0.55);
     const densityScale = 1 / Math.pow(Math.max(0.5, effectiveScale), 0.45);
 
-    const w = Math.ceil(mw + fs * 0.8);
-    const h = Math.ceil(fs * 1.6);
+    const w = Math.max(8, Math.min(640, Math.ceil(mw + fs * 0.8)));
+    const h = Math.max(8, Math.min(320, Math.ceil(fs * 1.6)));
     oc.width = w;
     oc.height = h;
     setF(o);
     o.fillStyle = '#fff';
-    spaced(o, word, w / 2, h / 2 + fs * 0.04, fs);
+    spaced(o, safeWord, w / 2, h / 2 + fs * 0.04, fs);
 
     const px = o.getImageData(0, 0, w, h).data;
     const st = Math.max(2, Math.round(fs / 31));
@@ -377,14 +397,14 @@
     const hc = document.createElement('canvas');
     const hx = hc.getContext('2d');
     const pad = Math.ceil(fs * 0.6);
-    hc.width = w + pad * 2;
-    hc.height = h + pad * 2;
+    hc.width = Math.max(8, w + pad * 2);
+    hc.height = Math.max(8, h + pad * 2);
     setF(hx);
     hx.shadowColor = `rgba(205, 185, 255, ${(0.85 * densityScale).toFixed(3)})`;
     hx.shadowBlur = fs * 0.24 * (0.7 + 0.3 * WISP_FUZZ);
     hx.shadowOffsetX = 20000;
     hx.fillStyle = '#fff';
-    spaced(hx, word, hc.width / 2 - 20000, hc.height / 2 + fs * 0.04, fs);
+    spaced(hx, safeWord, hc.width / 2 - 20000, hc.height / 2 + fs * 0.04, fs);
 
     return { pts, fs, halo: hc };
   }
@@ -407,129 +427,55 @@
   }
 
   function begin(list) {
-    if (!wispSprites) wispSprites = makeFuzzyWispSprites(WISP_FUZZ);
-    const fin = (i) => i === list.length - 1 && i > 0;
-    seq = list.map((w, i) => ({
-      w,
-      s: i * 3 * BEAT + (fin(i) ? 0.64 : 0),
-      f: FORM,
-      data: null,
-      puffed: 0,
-      dx: (i % 2 ? 1 : -1) * W * (0.02 + Math.random() * 0.045),
-      dy: (i % 2 ? -1 : 1) * H * (0.025 + Math.random() * 0.045),
-      rot: (i % 2 ? 1 : -1) * (5 + Math.random() * 6) * Math.PI / 180
-    }));
-    last = performance.now();
-    t0 = Math.max(last, mS + WORDS_AT * SLOW * 1000);
-    begun = 1;
-    requestAnimationFrame(frame);
+    try {
+      const items = Array.isArray(list) && list.length ? list : ['bibiddi', 'bobiddi', 'boo'];
+      if (!wispSprites) wispSprites = makeFuzzyWispSprites(WISP_FUZZ);
+      const fin = (i) => i === items.length - 1 && i > 0;
+      seq = items.map((w, i) => ({
+        w,
+        s: i * 3 * BEAT + (fin(i) ? 0.64 : 0),
+        f: FORM,
+        data: null,
+        puffed: 0,
+        dx: (i % 2 ? 1 : -1) * W * (0.02 + Math.random() * 0.045),
+        dy: (i % 2 ? -1 : 1) * H * (0.025 + Math.random() * 0.045),
+        rot: (i % 2 ? 1 : -1) * (5 + Math.random() * 6) * Math.PI / 180
+      }));
+      last = performance.now();
+      t0 = Math.max(last, mS + WORDS_AT * SLOW * 1000);
+      begun = 1;
+      requestAnimationFrame(frame);
+    } catch (e) {
+      cleanupIntro();
+    }
   }
 
   (function mloop(now) {
     if (begun) return;
-    c.clearRect(0, 0, W, H);
-    if (mistDraw(now)) requestAnimationFrame(mloop);
+    try {
+      c.clearRect(0, 0, W, H);
+      if (mistDraw(now)) requestAnimationFrame(mloop);
+    } catch (e) {
+      cleanupIntro();
+    }
   })(performance.now());
 
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000) / SLOW;
-    last = now;
-    const T = (now - t0) / 1000 / SLOW;
-    const ready = root.classList.contains('ready');
-    const lastI = seq.length - 1;
+    try {
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)) / SLOW;
+      last = now;
+      const T = (now - t0) / 1000 / SLOW;
+      const ready = root.classList.contains('ready');
+      const lastI = seq.length - 1;
 
-    if (endAt === null && lastI >= 0 && T >= seq[lastI].s + 3 * BEAT && (ready || (now - started) / 1000 / SLOW > 5)) {
-      endAt = T;
-    }
-
-    c.clearRect(0, 0, W, H);
-    mistDraw(now);
-
-    for (let i = 0; i < seq.length; i++) {
-      const it = seq[i];
-      if (T < it.s) continue;
-      if (!it.data) it.data = wisps(it.w, i === lastI ? 2 : 1, i);
-
-      const D_DATA = it.data;
-      const u = D_DATA.fs / 64;
-      const lt = T - it.s;
-      const dis = i === lastI ? (endAt === null ? null : endAt - it.s) : 3 * BEAT;
-      const kw = dis === null || lt < dis ? 0 : lt - dis;
-
-      if (kw > 0 && !it.puffed) {
-        it.puffed = 1;
-        puff(40, D_DATA.fs, it);
+      if (endAt === null && lastI >= 0 && T >= seq[lastI].s + 3 * BEAT && (ready || (now - started) / 1000 / SLOW > 5)) {
+        endAt = T;
       }
 
-      c.save();
-      c.translate(W / 2 + it.dx, H * 0.46 + it.dy);
-      c.rotate(it.rot);
+      c.clearRect(0, 0, W, H);
+      mistDraw(now);
 
-      const ha = Math.min(1, lt / it.f) ** 2 * Math.max(0, 1 - kw / 0.7) * 0.12 + (kw > 0 && kw < 0.28 ? Math.sin(kw / 0.28 * Math.PI) * 0.5 : 0);
-      if (ha > 0.01) {
-        c.globalAlpha = ha;
-        c.drawImage(D_DATA.halo, -D_DATA.halo.width / 2, -D_DATA.halo.height / 2);
-      }
-
-      for (const q of D_DATA.pts) {
-        const uq = clamp((lt - q.d * it.f * 0.3) / (it.f * 0.7), 0, 1);
-        const e = uq * uq * (3 - 2 * uq);
-        const gq = (1 - e) * (1 - e);
-        const k = Math.max(0, kw - q.d * 0.12);
-
-        if (k > 0) {
-          const f = Math.exp(-k * 4.5);
-          q.dx += q.bx * f * dt;
-          q.dy += q.by * f * dt;
-          q.dy += dt * q.vy * k * 1.4;
-          q.dx += dt * (q.vx * k + Math.sin(T * 1.8 + q.p + q.y * 0.06 / u) * (3 + k * 8) * u);
-        }
-
-        const wob = Math.sin(T * 1.9 + q.p) * D_DATA.fs * 0.016 * (0.7 + 0.3 * WISP_FUZZ);
-        const lift = -Math.max(0, lt - it.f * 0.6) * D_DATA.fs * 0.05 * (0.5 + q.d);
-        const a = e * Math.sqrt(e) * (k > 0 ? (k < 0.07 ? 1 + k / 0.07 * 0.5 : 1.5 * Math.max(0, 1 - (k - 0.07) / 0.62)) / (1 + k * 1.8) : 1);
-        if (a <= 0.01) continue;
-
-        const r = q.r * (1 + k * 2.6 + gq * 2.2) * (k > 0 ? 3.1 : 2.4) * (0.65 + 0.35 * WISP_FUZZ);
-        c.globalAlpha = clamp(0.42 * a * q.core * (0.88 - 0.12 * WISP_FUZZ), 0, 1);
-        c.drawImage(wispSprites[q.sprIdx], q.x + q.dx + wob - r, q.y + q.dy + lift - r, r * 2, r * 2);
-      }
-
-      c.restore();
-    }
-
-    c.save();
-    c.translate(W / 2, H * 0.46);
-    for (const s of sparks) {
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.vx *= 0.92;
-      s.vy = s.vy * 0.92 + 20 * dt;
-      s.a -= dt * 1.1;
-      if (s.a <= 0) continue;
-      c.globalAlpha = s.a;
-      c.drawImage(wispSprites[0], s.x - s.r * 3, s.y - s.r * 3, s.r * 6, s.r * 6);
-    }
-    c.restore();
-
-    sparks = sparks.filter((s) => s.a > 0);
-    c.globalAlpha = 1;
-
-    if (endAt !== null && T > endAt + 0.25 && !ov.classList.contains('out')) {
-      ov.classList.add('out');
-      root.classList.remove('intro-on');
-    }
-    if (endAt !== null && T > endAt + 2.2 && !sparks.length) {
-      ov.remove();
-      return;
-    }
-
-    requestAnimationFrame(frame);
-  }
-
-  const font = document.fonts ? document.fonts.load('italic 64px IntroFell').catch(() => {}) : null;
-  Promise.race([
-    Promise.all([font, Promise.race([fresh, new Promise((r) => setTimeout(r, 350))])]),
-    new Promise((r) => setTimeout(r, 500))
-  ]).then(([, w] = []) => begin(Array.isArray(w) && w.length ? w : words));
-})();
+      for (let i = 0; i < seq.length; i++) {
+        const it = seq[i];
+        if (T < it.s) continue;
+        if (!it.data) it.data = wisps(it.w, i
