@@ -81,7 +81,7 @@
     return {pts,fs,halo:hc};
   }
   /* #slowintro in the address = test hook, plays 6x slower */
-  const STEP=1.0,FORM=.6,HOLD=.3,SLOW=location.hash==='#slowintro'?6:1;let seq=[],t0=0,last=0,endAt=null,started=performance.now(),sparks=[];
+  const STEP=1.25,FORM=1.0,HOLD=.25,SLOW=location.hash==='#slowintro'?6:1;let seq=[],t0=0,last=0,endAt=null,started=performance.now(),sparks=[];
   (function mloop(now){if(begun)return;c.clearRect(0,0,W,H);if(mistDraw(now))requestAnimationFrame(mloop)})(performance.now());
   function begin(list){seq=list.map((w,i)=>({w,s:i*STEP,data:null,dx:(i%2?1:-1)*W*(.02+Math.random()*.045),dy:(i%2?-1:1)*H*(.025+Math.random()*.045),rot:(i%2?1:-1)*(5+Math.random()*6)*Math.PI/180}));last=performance.now();t0=Math.max(last,mS+WORDS_AT*SLOW*1000);begun=1;requestAnimationFrame(frame)}
   function puff(n,fs,it){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=(70+Math.random()*170)*fs/64,ox=(Math.random()-.5)*fs*2.6,oy=(Math.random()-.5)*fs*.6;
@@ -104,13 +104,13 @@
       const ha=Math.min(1,lt/FORM)**2*Math.max(0,1-kw/.7)*.12+(kw>0&&kw<.28?Math.sin(kw/.28*Math.PI)*.5:0);   // + soft flash as it puffs out
       if(ha>.01){c.globalAlpha=ha;c.drawImage(D.halo,-D.halo.width/2,-D.halo.height/2)}
       for(const q of D.pts){
-        const uq=Math.max(0,Math.min(1,(lt-q.d*FORM*.5)/(FORM*.55))),e=uq*uq*(3-2*uq);   // each puff fades in on the spot, out of thin air
+        const uq=Math.max(0,Math.min(1,(lt-q.d*FORM*.3)/(FORM*.7))),e=uq*uq*(3-2*uq),gq=(1-e)*(1-e);   // out of thin air: each puff starts as a big faint wisp on the spot and slowly condenses into the word
         const k=Math.max(0,kw-q.d*.12);                                                // ... and goes out in a puff, nearly all at once
         if(k>0){const f=Math.exp(-k*4.5);q.dx+=q.bx*f*dt;q.dy+=q.by*f*dt;                 // burst outward, slowing quickly
           q.dy+=dt*q.vy*k*1.4;q.dx+=dt*(q.vx*k+Math.sin(T*1.8+q.p+q.y*.06/u)*(3+k*8)*u)}   // then drift like the ghost's Boo
         const wob=Math.sin(T*1.9+q.p)*D.fs*.016,lift=-Math.max(0,lt-FORM*.6)*D.fs*.05*(.5+q.d);   // keeps drifting gently, like the ghost's Boo
-        const a=e*(k>0?(k<.07?1+k/.07*.5:1.5*Math.max(0,1-(k-.07)/.62))/(1+k*1.8):1);if(a<=.01)continue;   // brief brightening, then fade
-        const r=q.r*(1+k*2.6)*(k>0?3.1:2.4);      // smaller while the word is shown (open holes), puffier as it bursts
+        const a=e*Math.sqrt(e)*(k>0?(k<.07?1+k/.07*.5:1.5*Math.max(0,1-(k-.07)/.62))/(1+k*1.8):1);if(a<=.01)continue;   // brief brightening, then fade
+        const r=q.r*(1+k*2.6+gq*2.2)*(k>0?3.1:2.4);      // smaller while the word is shown (open holes), puffier as it bursts
         c.globalAlpha=.42*a;c.drawImage(dot,q.x+q.dx+wob-r,q.y+q.dy+lift-r,r*2,r*2);
       }
       c.restore();
