@@ -16,11 +16,11 @@ const CoverPhoto = (() => {
  background:#1a0f08 url(img/wood_dark.webp) center/cover;box-shadow:0 10px 22px rgba(0,0,0,.5),inset 0 0 30px rgba(0,0,0,.4)}
 #cph .cph-wrap::after{content:"";position:absolute;inset:0;pointer-events:none;border-style:solid;border-color:transparent;border-width:38px;border-image:url(img/card_frame.webp) 190 stretch}
 #cph canvas{position:absolute;inset:10px;width:calc(100% - 20px);height:calc(100% - 20px);touch-action:none;border-radius:16px}
-#cph .cph-row{display:flex;gap:10px;margin-top:12px}
+#cph .cph-row{display:flex;gap:10px;margin:12px 6px 0}   /* same width as the photo frame */
 #cph button{flex:1;min-height:50px;border-radius:999px;font:600 18px "EB Garamond",Georgia,serif;border:1.5px solid rgba(232,190,140,.45);background:rgba(30,10,32,.7);color:#f1dcc0;cursor:pointer}
 #cph button.go{background:linear-gradient(180deg,#f3d29a,#d9a066);color:#2a1410;border:0;box-shadow:0 3px 8px rgba(0,0,0,.5)}
 #cph button:disabled{opacity:.5}
-#cph .cph-bot{display:flex;gap:18px;align-items:center;margin:14px 6px 0}
+#cph .cph-bot{display:flex;gap:18px;align-items:flex-start;margin:14px 6px 0}
 /* the two sliders sit within the height of the book preview */
 #cph .cph-pv{width:100px;flex:none;cursor:default}   /* width set in JS: as tall as the controls */
 #cph button.cph-rot{flex:none;align-self:stretch;min-height:34px;padding:0 14px;font-size:16px;margin-bottom:6px}
@@ -319,7 +319,13 @@ const CoverPhoto = (() => {
       // live preview: a small straightened copy inside the standard book
       const tone = { br: 0, ct: 0 }, pvEl = box.querySelector('.cph-pv');
       // the book preview: as tall as the Rotate button + sliders next to it
-      if (pvEl) { const ctl = box.querySelector('.cph-ctl'), size = () => { const h = ctl.offsetHeight; if (h) pvEl.style.width = Math.round(h * 151 / 179) + 'px'; };
+      // the book picture has see-through margins (book.png 151×179, solid book x 10–142, y 11–169): line up the visible book —
+      // top = Rotate button top, bottom = Contrast knob bottom (28px knob centred in the row), left = photo frame's left edge
+      if (pvEl) { const ctl = box.querySelector('.cph-ctl'), size = () => {
+          const rot = box.querySelector('.cph-rot').getBoundingClientRect(), rows = box.querySelectorAll('.cph-sl'), rb = rows[rows.length - 1].getBoundingClientRect();
+          const vis = rb.top + (rb.height + 28) / 2 - rot.top; if (vis <= 0) return;
+          const H = vis * 179 / 158, W = H * 151 / 179;
+          Object.assign(pvEl.style, { width: W + 'px', marginLeft: -W * 10 / 151 + 'px', marginTop: -H * 11 / 179 + 'px', marginBottom: -H * 10 / 179 + 'px' }); };
         size(); new ResizeObserver(size).observe(ctl); }
       let pvT = 0, pvURL = null;
       const preview = () => { if (!pvEl) return; clearTimeout(pvT); pvT = setTimeout(() => {
