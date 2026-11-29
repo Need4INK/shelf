@@ -9,25 +9,36 @@
   const cv=ov.querySelector('canvas'),c=cv.getContext('2d'),D=Math.min(devicePixelRatio||1,2);
   let W=0,H=0;const size=()=>{W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;c.setTransform(D,0,0,D,0,0)};size();addEventListener('resize',size);
   /* pale moonlit mist first: same as the launch image + first paint (#intro.mist, html.intro-on), so iOS's
-     white launch flash blends in; it then parts from the centre into the dark before the words */
-  const MIST=1.1,mS=performance.now(),mg=document.createElement('canvas'),mk=document.createElement('canvas'),mx=mk.getContext('2d'),gx=mg.getContext('2d');let mN=null,begun=0;
+     white launch flash blends in. Then it breaks into soft smoky puffs that billow out from the centre,
+     rise, swell, curl and thin away into the dark (like the mug steam), and the words begin */
+  const MIST=1.8,WORDS_AT=1.2,mS=performance.now(),mg=document.createElement('canvas'),gx=mg.getContext('2d'),root=document.documentElement;let puffs=null,spr=null,begun=0;
   function mistGrad(x,w,h){const g=x.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,'#faf7ff');g.addColorStop(1,'#beb0dc');x.save();x.translate(w/2,h*.46);x.scale(w*.526,h*.957);x.fillStyle=g;x.fillRect(-2,-2,4,4);x.restore()}
-  function mistNoise(mw,mh){const oct=(gw,a)=>{const gh=Math.ceil(gw*mh/mw)+2,g=Array.from({length:(gw+2)*gh},Math.random),f=[];
-      for(let y=0;y<mh;y++)for(let x=0;x<mw;x++){let u=x/mw*gw,v=y/mh*(gh-2),i=u|0,j=v|0;u-=i;v-=j;u=u*u*(3-2*u);v=v*v*(3-2*v);const R=k=>g[k];const w2=gw+2;
-        f.push(a*((R(j*w2+i)*(1-u)+R(j*w2+i+1)*u)*(1-v)+(R((j+1)*w2+i)*(1-u)+R((j+1)*w2+i+1)*u)*v))}return f};
-    const A=oct(4,.65),B=oct(9,.35),N=A.map((v,i)=>v+B[i]);let lo=Math.min(...N),hi=Math.max(...N);
-    return N.map((v,i)=>{const x=i%mw,y=i/mw|0;return[(v-lo)/(hi-lo),Math.hypot((x+.5)/mw-.5,((y+.5)/mh-.46)*.55)]})}
+  // lumpy cloud sprites: soft blobs clumped together (a few shapes, reused and turned)
+  function makeSprites(){return[0,1,2,3].map(()=>{const s=document.createElement('canvas'),x=s.getContext('2d');s.width=s.height=128;
+    for(let i=0;i<16;i++){const a=Math.random()*6.28,d=Math.sqrt(Math.random())*36,cx=64+Math.cos(a)*d,cy=64+Math.sin(a)*d*.8,r=10+Math.random()*16,g=x.createRadialGradient(cx,cy,0,cx,cy,r);
+      g.addColorStop(0,'rgba(255,255,255,.3)');g.addColorStop(.6,'rgba(255,255,255,.2)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,128,128)}return s})}
+  function makePuffs(){const P=[],cols=7,rows=Math.ceil(cols*H/W)+1,cw=W/(cols-1),ch=H/(rows-1);
+    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const x=(i+(Math.random()-.5)*.8)*cw,y=(j+(Math.random()-.5)*.8)*ch,dx=x-W/2,dy=y-H*.46,L=Math.hypot(dx,dy)+1;
+      P.push({x,y,ux:dx/L,uy:dy/L,L,s:spr[P.length%4],r:W*(.17+Math.random()*.15),rot:Math.random()*6.28,spin:(Math.random()-.5)*1.4,ph:Math.random()*6.28,
+        go:Math.min(1,L/(H*.5))*.28+Math.random()*.1,sp:.55+Math.random()*.6})}   // the centre clears first
+    return P}
+  const sm=(a,b,v)=>{v=Math.max(0,Math.min(1,(v-a)/(b-a)));return v*v*(3-2*v)};
   function mistDraw(now){
-    const p=(now-mS)/1000/SLOW/MIST;if(p>=1){ov.classList.remove('mist');return false}
-    const mw=48,mh=Math.round(48*H/W);if(!mN||mk.height!==mh){mk.width=mw;mk.height=mh;mN=mistNoise(mw,mh)}
-    const id=mx.createImageData(mw,mh),d=id.data;let a=mN.map(([n,r])=>Math.max(0,Math.min(1,(n-(p*1.5-.5+(.5-r)*.6*p))/.35))*(1-p*p));
-    for(let k=0;k<2;k++)a=a.map((_,i)=>{const x=i%mw,y=i/mw|0;let t=0,m=0;for(let j=-1;j<2;j++)for(let q=-1;q<2;q++){const X=x+q,Y=y+j;if(X>=0&&Y>=0&&X<mw&&Y<mh){t+=a[Y*mw+X];m++}}return t/m});   // soften the edges
-    for(let i=0;i<a.length;i++)d[i*4+3]=a[i]*255;
-    mx.putImageData(id,0,0);
-    const gw=Math.ceil(W/2),gh=Math.ceil(H/2);if(mg.width!==gw||mg.height!==gh){mg.width=gw;mg.height=gh}
-    gx.globalCompositeOperation='source-over';gx.clearRect(0,0,gw,gh);gx.imageSmoothingEnabled=true;gx.imageSmoothingQuality='high';gx.drawImage(mk,0,0,gw,gh);
-    gx.globalCompositeOperation='source-in';mistGrad(gx,gw,gh);gx.globalCompositeOperation='source-over';
-    c.drawImage(mg,0,0,W,H);ov.classList.remove('mist');return true}
+    const p=(now-mS)/1000/SLOW/MIST;
+    if(p>=1){if(puffs){puffs=null;ov.classList.remove('mist');root.classList.add('misted');root.style.removeProperty('background');document.body&&document.body.style.removeProperty('background')}return false}
+    if(!spr)spr=makeSprites();if(!puffs)puffs=makePuffs();
+    const gw=Math.ceil(W),gh=Math.ceil(H),k=gw/W;if(mg.width!==gw||mg.height!==gh){mg.width=gw;mg.height=gh}
+    gx.globalCompositeOperation='source-over';gx.clearRect(0,0,gw,gh);gx.fillStyle='#fff';
+    gx.globalAlpha=1-sm(0,.22,p);if(gx.globalAlpha>0)gx.fillRect(0,0,gw,gh);       // the even mist melts into puffs
+    const e=1-Math.pow(1-p,2.2);
+    for(const q of puffs){const a=1-sm(q.go,q.go+.5,p);if(a<=.01)continue;
+      const go=(W*.16+q.L*.45)*q.sp*e,x=q.x+q.ux*go+Math.sin(p*4.2+q.ph)*W*.05*p,y=q.y+q.uy*go*.8-H*.13*q.sp*e,r=q.r*(1+1.1*e);   // billow out, rise, curl, swell
+      gx.globalAlpha=a;gx.save();gx.translate(x*k,y*k);gx.rotate(q.rot+q.spin*p);gx.drawImage(q.s,-r*k,-r*k,r*2*k,r*2*k);gx.restore()}
+    gx.globalAlpha=1;gx.globalCompositeOperation='source-in';mistGrad(gx,gw,gh);gx.globalCompositeOperation='source-over';
+    c.drawImage(mg,0,0,W,H);ov.classList.remove('mist');
+    // behind the overlay (status-bar edge): follow the mist into the dark, so no pale strip shows
+    const f=Math.pow(1-p,2),col=`rgb(${14+176*f|0},${4+172*f|0},${22+198*f|0})`;root.style.setProperty('background',col,'important');document.body&&document.body.style.setProperty('background',col,'important');
+    return true}
   // words: last saved copy straight away; the file is checked quickly and remembered for next time
   const parse=t=>t.split(/\r?\n/).map(w=>w.trim()).filter(Boolean).slice(0,6);
   let words=null;try{words=JSON.parse(localStorage.getItem('intro.words')||'null')}catch(e){}
@@ -72,7 +83,7 @@
   /* #slowintro in the address = test hook, plays 6x slower */
   const STEP=1.0,FORM=.6,HOLD=.3,SLOW=location.hash==='#slowintro'?6:1;let seq=[],t0=0,last=0,endAt=null,started=performance.now(),sparks=[];
   (function mloop(now){if(begun)return;c.clearRect(0,0,W,H);if(mistDraw(now))requestAnimationFrame(mloop)})(performance.now());
-  function begin(list){seq=list.map((w,i)=>({w,s:i*STEP,data:null,dx:(i%2?1:-1)*W*(.02+Math.random()*.045),dy:(i%2?-1:1)*H*(.025+Math.random()*.045),rot:(i%2?1:-1)*(5+Math.random()*6)*Math.PI/180}));last=performance.now();t0=Math.max(last,mS+MIST*SLOW*1000);begun=1;requestAnimationFrame(frame)}
+  function begin(list){seq=list.map((w,i)=>({w,s:i*STEP,data:null,dx:(i%2?1:-1)*W*(.02+Math.random()*.045),dy:(i%2?-1:1)*H*(.025+Math.random()*.045),rot:(i%2?1:-1)*(5+Math.random()*6)*Math.PI/180}));last=performance.now();t0=Math.max(last,mS+WORDS_AT*SLOW*1000);begun=1;requestAnimationFrame(frame)}
   function puff(n,fs,it){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=(70+Math.random()*170)*fs/64,ox=(Math.random()-.5)*fs*2.6,oy=(Math.random()-.5)*fs*.6;
     sparks.push({x:it.dx+ox*Math.cos(it.rot),y:it.dy+ox*Math.sin(it.rot)+oy,vx:Math.cos(a)*v,vy:Math.sin(a)*v-12,a:.9,r:(.7+Math.random()*1.1)*fs/64})}}
   function frame(now){

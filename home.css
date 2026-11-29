@@ -98,7 +98,8 @@ html.back #stage{transition:none}   /* coming back to Home: appears whole the mo
 @font-face{font-family:"IntroFell";font-style:italic;src:url(fonts/IMFellEnglishItalic.woff2) format("woff2");font-display:block}
 #intro{position:fixed;left:0;right:0;top:calc(-1*env(safe-area-inset-top,0px));bottom:calc(-1*env(safe-area-inset-bottom,0px));z-index:100;background:#0e0416;transition:background-color 1.8s cubic-bezier(.45,0,.25,1)}
 html.intro-on,html.intro-on body{background:radial-gradient(52.6% 95.7% at 50% 46%,#faf7ff,#beb0dc) #faf7ff!important}   /* pale mist = launch image, so the launch flash blends in; #intro turns dark */
-#intro.mist{background:radial-gradient(52.6% 95.7% at 50% 46%,#faf7ff,#beb0dc)}   /* dark behind the status bar too while the intro plays */
+html.intro-on.misted,html.intro-on.misted body{background:#0e0416!important}   /* dark behind the status bar once the mist has gone */
+#intro.mist{background:radial-gradient(52.6% 95.7% at 50% 46%,#faf7ff,#beb0dc)}
 #intro canvas{position:absolute;inset:0;width:100%;height:100%}
 #intro.out{background-color:rgba(14,4,22,0);pointer-events:none}   /* only the dark fades; the last word finishes its puff over Home */
 
