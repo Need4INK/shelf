@@ -176,7 +176,7 @@
                         freqY1: freqY1,
                         freqY2: freqY2,
                         tiltAngle: 0,
-                        visible: true,
+                        visible: false,   // hidden until a wobbling book is touched
                         fuzzySeeds: createFuzzySeeds(64),
                         speechSession: null
                     };
@@ -708,43 +708,71 @@
                     puffWordsForFairy(fairy.id);
                 }
 
-                function scheduleRespawnIfNeeded() {
-                    if (respawnTimerId !== null) return;
-                    respawnTimerId = window.setTimeout(function () {
-                        respawnTimerId = null;
+                // ---- Hiding place: a random book on the first 3 shelves wobbles and glows;
+                //      touching it lets the fairies out. 10–15 s after they vanish, another book wobbles.
+                const peekStyle = document.createElement('style');
+                peekStyle.textContent =
+                    '@keyframes fairyPeek{0%,30%,100%{transform:rotate(0)}4%{transform:rotate(-2.2deg)}8%{transform:rotate(2deg)}' +
+                    '12%{transform:rotate(-1.4deg)}16%{transform:rotate(1deg)}20%{transform:rotate(-.5deg)}24%{transform:rotate(.3deg)}}' +
+                    '@keyframes fairyGlow{0%,100%{filter:drop-shadow(0 4px 3px rgba(0,0,0,.6)) drop-shadow(0 0 5px rgba(253,224,71,.25)) drop-shadow(0 0 9px rgba(56,189,248,.15))}' +
+                    '50%{filter:drop-shadow(0 4px 3px rgba(0,0,0,.6)) drop-shadow(0 0 10px rgba(253,224,71,.6)) drop-shadow(0 0 18px rgba(56,189,248,.4))}}' +
+                    '.slot .bk.fairy-peek{transform-origin:50% 100%;animation:fairyPeek 2.6s ease-in-out infinite,fairyGlow 2.6s ease-in-out infinite}';
+                document.head.appendChild(peekStyle);
 
-                        const marginX = Math.max(90, width * 0.16);
-                        const marginY = Math.max(90, height * 0.18);
-                        const spanX = Math.max(60, width - marginX * 2);
-                        const spanY = Math.max(60, height - marginY * 2);
+                let peekBook = null;
+                let peekTimerId = null;
 
-                        blueFairy.x = marginX + Math.random() * (spanX * 0.45);
-                        blueFairy.y = marginY + Math.random() * spanY;
-                        blueFairy.vx = 0;
-                        blueFairy.vy = 0;
-                        blueFairy.speechSession = null;
-                        blueFairy.visible = true;
-
-                        yellowFairy.x = width - marginX - Math.random() * (spanX * 0.45);
-                        yellowFairy.y = marginY + Math.random() * spanY;
-                        yellowFairy.vx = 0;
-                        yellowFairy.vy = 0;
-                        yellowFairy.speechSession = null;
-                        yellowFairy.visible = true;
-
-                        spawnPuffCloud(blueFairy);
-                        spawnPuffCloud(yellowFairy);
-
-                        dialogueState.waitingSinceSec = null;
-                        dialogueState.pendingYellowAtSec = null;
-                        dialogueState.pendingHoldUntilSec = null;
-                        dialogueState.yellowTriggered = false;
-                        dialogueState.nextCycleAtSec =
-                            clockSec +
-                            CONFIG.dialogueMinDelaySec +
-                            Math.random() * (CONFIG.dialogueMaxDelaySec - CONFIG.dialogueMinDelaySec);
-                    }, CONFIG.respawnDelayMs);
+                function pickPeekBook() {
+                    const shelves = Array.prototype.slice.call(document.querySelectorAll('#case .shelf'), 0, 3);
+                    const books = [];
+                    shelves.forEach(function (sh) { sh.querySelectorAll('.slot .bk').forEach(function (bk) { books.push(bk); }); });
+                    return books.length ? books[Math.floor(Math.random() * books.length)] : null;
                 }
+
+                function schedulePeek(delayMs) {
+                    if (peekTimerId !== null) window.clearTimeout(peekTimerId);
+                    peekTimerId = window.setTimeout(function () {
+                        peekTimerId = null;
+                        if (blueFairy.visible || yellowFairy.visible) return;
+                        const bk = pickPeekBook();
+                        if (!bk) { schedulePeek(2000); return; }   // no books yet: keep checking quietly
+                        peekBook = bk;
+                        bk.classList.add('fairy-peek');
+                    }, delayMs);
+                }
+
+                // The list re-draws when books change: if the wobbling book is gone, pick another at once
+                window.setInterval(function () {
+                    if (peekBook && !peekBook.isConnected) { peekBook = null; schedulePeek(300); }
+                }, 1000);
+
+                function releaseFairiesFrom(bk) {
+                    bk.classList.remove('fairy-peek');
+                    peekBook = null;
+                    const rc = bk.getBoundingClientRect();
+                    const cx = rc.left + rc.width * 0.5;
+                    const cy = rc.top + rc.height * 0.45;
+                    [blueFairy, yellowFairy].forEach(function (f, i) {
+                        f.x = cx + (i ? 18 : -18);
+                        f.y = cy;
+                        f.vx = (i ? 2.5 : -2.5);
+                        f.vy = -3;
+                        f.speechSession = null;
+                        f.visible = true;
+                        spawnPuffCloud(f);
+                    });
+                    dialogueState.waitingSinceSec = null;
+                    dialogueState.pendingYellowAtSec = null;
+                    dialogueState.pendingHoldUntilSec = null;
+                    dialogueState.yellowTriggered = false;
+                    dialogueState.nextCycleAtSec = clockSec + 1.5;
+                }
+
+                function scheduleRespawnIfNeeded() {
+                    schedulePeek(10000 + Math.random() * 5000);
+                }
+
+                schedulePeek(2000 + Math.random() * 2000);
 
                 function handleFairyTap(tappedFairy, otherFairy) {
                     if (!tappedFairy.visible) return;
@@ -792,6 +820,11 @@
                 // Taps go to the page; only a tap on a fairy is taken (and its click kept from opening a book)
                 let swallowClickUntil = 0;
                 document.addEventListener('click', function (e) {
+                    // A tap on the wobbling book lets the fairies out instead of opening it (click, so scrolling never counts)
+                    if (peekBook && peekBook.isConnected && e.target && e.target.closest) {
+                        const slot = e.target.closest('.slot');
+                        if (slot && slot.contains(peekBook)) { e.preventDefault(); e.stopPropagation(); releaseFairiesFrom(peekBook); return; }
+                    }
                     if (performance.now() < swallowClickUntil) { e.preventDefault(); e.stopPropagation(); swallowClickUntil = 0; }
                 }, true);
                 document.addEventListener('pointerdown', function (e) {
