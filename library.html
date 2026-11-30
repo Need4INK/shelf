@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="library-23">
+<meta name="app-version" content="library-24">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,6 +12,7 @@
 <title>My Library</title>
 <link rel="stylesheet" href="book-frame.css">
 <style>
+@font-face{font-family:"Patrick Hand";src:url(fonts/PatrickHand.woff2) format("woff2");font-display:swap}
 html,body{margin:0;min-height:100%;background:#0e0416;color:#f1dcc0;font-family:"EB Garamond",Georgia,serif}
 body{min-height:100vh;box-sizing:border-box;background:radial-gradient(ellipse at 50% 0%,#3a1838 0%,#1a0a1e 55%,#0e0416 100%) fixed;
  padding:calc(env(safe-area-inset-top,0px) + 14px) 0 0;height:100vh;overflow:hidden}
@@ -113,6 +114,7 @@ body{overscroll-behavior:none}
 <script src="store.js"></script>
 <script src="book-frame.js"></script>
 <script src="undo.js"></script>
+<script src="fairies.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);

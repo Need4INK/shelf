@@ -1,0 +1,1386 @@
+/* Blue & Yellow fairies — overlay on the Library page */
+/**
+         * ============================================================================
+         * BLUE & YELLOW FAIRIES — AUTONOMOUS CANVAS SIMULATION
+         * ============================================================================
+         * 1. GUARANTEED IMMEDIATE STARTUP:
+         *    - Idempotent `bootstrap()` guard (`isInitialized`) executes immediately
+         *      and attaches `DOMContentLoaded` and `window.load` fallbacks.
+         *
+         * 2. FAIRY DESIGN & VISUALS:
+         *    - Blue (#38bdf8) & Yellow (#fde047) glowing watercolor orbs with fuzzy
+         *      stippled perimeters, translucent veined insectoid upper & lower wings,
+         *      concentric swirl arcs, and falling fairy dust droplets over a nocturnal
+         *      twilight forest gradient with drifting forest motes.
+         *
+         * 3. AUTONOMOUS FLIGHT & TAP-TO-PUFF CASCADE:
+         *    - Fairies wander along multi-harmonic Lissajous waves with spring-damped
+         *      velocity and mutual repulsion; never follow cursor movements or taps.
+         *    - Tapping either fairy spawns a soft diffused radial puff cloud, puffs away
+         *      its active words, triggers the second fairy's puff 0.45s later, and
+         *      respawns both smoothly after 2.4s.
+         *
+         * 4. NATURAL SPEECH & STRICT ON-SCREEN BOUNDARY PROTECTION:
+         *    - Every 3.0–5.0s, Blue speaks "we need more" (0.0s, 0.33s, 0.67s) followed
+         *      at 1.0s by Yellow speaking "more more more" (1.0s, 1.33s, 1.67s) along
+         *      varied left-to-right trajectories ("arc", "diag-up", "diag-down").
+         *    - Pre-plans remaining phrase width so all 3 words fit comfortably inside
+         *      safe horizontal/vertical margins, and clamps every word's rotated
+         *      bounding box (including its 4.5px stroke outline) every single frame
+         *      across spawn, mist drift, and puff-away expansion.
+         * ============================================================================
+         */
+        (function () {
+            'use strict';
+
+            let isInitialized = false;
+
+            function bootstrap() {
+                if (isInitialized) return;
+
+                if (!document.body) return;
+                // Library overlay: fixed transparent layer above the shelves, below the bottom bar; never takes taps itself
+                const canvas = document.createElement('canvas');
+                canvas.id = 'fairyCanvas';
+                canvas.setAttribute('aria-hidden', 'true');
+                canvas.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:4;pointer-events:none;display:block';
+                document.body.appendChild(canvas);
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return;
+
+                isInitialized = true;
+                try { if (document.fonts) document.fonts.load('700 28px "Patrick Hand"'); } catch (e) {}
+
+                // --------------------------------------------------------------------
+                // 1. CENTRALIZED CONFIGURATION & FAIRY PALETTES
+                // --------------------------------------------------------------------
+                const CONFIG = {
+                    dialogueMinDelaySec: 3.0,
+                    dialogueMaxDelaySec: 5.0,
+                    opportunisticMaxWaitSec: 1.4,
+                    phraseSpeakDurationSec: 1.0,
+                    sentenceHoldDurationSec: 1.0,
+                    wordPuffStaggerSec: 0.14,
+                    wordPuffFadeSec: 0.42,
+
+                    secondFairyPuffDelayMs: 450,
+                    respawnDelayMs: 2400,
+
+                    minFairySeparationBase: 135,
+                    fairyHitRadiusBase: 62,
+                    wakeOffsetYBase: 58,
+                    baseFontSizePx: 28,
+                    wordFillColor: '#18181b',
+                    wordStrokeWidthBase: 4.5,
+
+                    // Strict viewport boundary padding for words + stroke outlines
+                    safeMarginXMin: 24,
+                    safeMarginYMin: 36
+                };
+
+                const FAIRY_THEMES = {
+                    blue: {
+                        name: 'Blue',
+                        words: ['we', 'need', 'more'],
+                        haloInner: 'rgba(130, 240, 255, 0.92)',
+                        haloMid: 'rgba(56, 189, 248, 0.45)',
+                        haloOuter: 'rgba(14, 165, 233, 0)',
+                        fuzzyEdgeColor: 'rgba(103, 232, 249, 0.55)',
+                        wingTop: 'rgba(224, 247, 255, 0.28)',
+                        wingBottom: 'rgba(34, 211, 238, 0.62)',
+                        vein: 'rgba(255, 255, 255, 0.72)',
+                        outline: 'rgba(186, 230, 253, 0.65)',
+                        arc: 'rgba(125, 211, 252, 0.48)',
+                        dustCore: '#e0f2fe',
+                        dustHalo: 'rgba(34, 211, 238, 0.85)',
+                        puffCloud: 'rgba(125, 211, 252, 0.34)',
+                        wordOutlineColor: '#38bdf8'
+                    },
+                    yellow: {
+                        name: 'Yellow',
+                        words: ['more', 'more', 'more'],
+                        haloInner: 'rgba(254, 240, 138, 0.95)',
+                        haloMid: 'rgba(250, 204, 21, 0.48)',
+                        haloOuter: 'rgba(234, 179, 8, 0)',
+                        fuzzyEdgeColor: 'rgba(253, 224, 71, 0.60)',
+                        wingTop: 'rgba(254, 252, 232, 0.30)',
+                        wingBottom: 'rgba(250, 204, 21, 0.58)',
+                        vein: 'rgba(255, 255, 255, 0.78)',
+                        outline: 'rgba(254, 240, 138, 0.65)',
+                        arc: 'rgba(253, 224, 71, 0.50)',
+                        dustCore: '#fef9c3',
+                        dustHalo: 'rgba(250, 204, 21, 0.88)',
+                        puffCloud: 'rgba(253, 224, 71, 0.34)',
+                        wordOutlineColor: '#fde047'
+                    }
+                };
+
+                // --------------------------------------------------------------------
+                // 2. VIEWPORT, HIGH-DPI SCALING & AMBIENT TWILIGHT MOTES
+                // --------------------------------------------------------------------
+                let width = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 800);
+                let height = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 600);
+                let dpr = Math.min(window.devicePixelRatio || 1, 2);
+                let ambientMotes = [];
+
+                function initAmbientMotes() {
+                    ambientMotes = [];
+                    const count = Math.min(90, Math.floor((width * height) / 18000));
+                    for (let i = 0; i < count; i++) {
+                        ambientMotes.push({
+                            x: Math.random() * width,
+                            y: Math.random() * height,
+                            r: 0.8 + Math.random() * 2.2,
+                            vx: (Math.random() - 0.5) * 0.25,
+                            vy: -0.1 - Math.random() * 0.3,
+                            alpha: 0.15 + Math.random() * 0.5,
+                            phase: Math.random() * Math.PI * 2
+                        });
+                    }
+                }
+
+                // --------------------------------------------------------------------
+                // 3. FAIRY ENTITIES & SCENE STATE
+                // --------------------------------------------------------------------
+                function createFuzzySeeds(count) {
+                    const seeds = [];
+                    for (let i = 0; i < count; i++) {
+                        seeds.push({
+                            angle: (i / count) * Math.PI * 2,
+                            radiusOffset: (Math.random() - 0.5) * 7,
+                            size: 2.5 + Math.random() * 4.5,
+                            speed: 1.5 + Math.random() * 2.5,
+                            phase: Math.random() * Math.PI * 2
+                        });
+                    }
+                    return seeds;
+                }
+
+                function createFairy(id, theme, initX, initY, phaseOffset, freqX1, freqX2, freqY1, freqY2) {
+                    const baseScale = Math.min(width, height) < 600 ? 0.8 : 1.0;
+                    return {
+                        id: id,
+                        theme: theme,
+                        x: initX,
+                        y: initY,
+                        vx: 0,
+                        vy: 0,
+                        targetX: initX,
+                        targetY: initY,
+                        scale: baseScale,
+                        wingPhase: phaseOffset * 3.1,
+                        hoverTime: phaseOffset * 2.4,
+                        phaseOffset: phaseOffset,
+                        freqX1: freqX1,
+                        freqX2: freqX2,
+                        freqY1: freqY1,
+                        freqY2: freqY2,
+                        tiltAngle: 0,
+                        visible: true,
+                        fuzzySeeds: createFuzzySeeds(64),
+                        speechSession: null
+                    };
+                }
+
+                const blueFairy = createFairy('blue', FAIRY_THEMES.blue, width * 0.34, height * 0.42, 0.0, 0.42, 0.23, 0.76, 0.31);
+                const yellowFairy = createFairy('yellow', FAIRY_THEMES.yellow, width * 0.66, height * 0.52, 1.85, 0.37, 0.29, 0.68, 0.39);
+                const fairies = [blueFairy, yellowFairy];
+
+                let dustParticles = [];
+                let puffClouds = [];
+                let activePhrases = [];
+
+                let clockSec = 0;
+                let lastFrameMs = performance.now();
+                let delayedPuffTimerId = null;
+                let respawnTimerId = null;
+
+                const dialogueState = {
+                    nextCycleAtSec: 2.2,
+                    waitingSinceSec: null,
+                    pendingYellowAtSec: null,
+                    pendingHoldUntilSec: null,
+                    yellowTriggered: false,
+                    lastTrajectoryStyle: null
+                };
+
+                function handleResize() {
+                    width = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 800);
+                    height = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 600);
+                    dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                    canvas.width = width * dpr;
+                    canvas.height = height * dpr;
+                    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                    const newScale = Math.min(width, height) < 600 ? 0.8 : 1.0;
+                    fairies.forEach(function (f) {
+                        f.scale = newScale;
+                        f.x = Math.min(Math.max(f.x, 48), Math.max(48, width - 48));
+                        f.y = Math.min(Math.max(f.y, 48), Math.max(48, height - 48));
+                    });
+
+                    // Re-clamp any currently visible words immediately upon resize
+                    activePhrases.forEach(function (phrase) {
+                        phrase.words.forEach(function (w) {
+                            if (w.state === 'scheduled') return;
+                            const clampedBase = clampWordPositionToViewport(phrase, w, w.baseX, w.baseY, 1.0);
+                            w.baseX = clampedBase.x;
+                            w.baseY = clampedBase.y;
+                            const clampedLive = clampWordPositionToViewport(phrase, w, w.x, w.y, 1.0);
+                            w.x = clampedLive.x;
+                            w.y = clampedLive.y;
+                        });
+                    });
+
+                    initAmbientMotes();
+                }
+
+                window.addEventListener('resize', handleResize);
+                handleResize();
+
+                // --------------------------------------------------------------------
+                // 4. GEOMETRY, BOUNDARY CLAMPING & COLLISION HELPERS
+                // --------------------------------------------------------------------
+                function computeWanderTarget(fairy, t) {
+                    const marginX = Math.max(75, width * 0.12);
+                    const marginY = Math.max(75, height * 0.14);
+                    const centerX = width * 0.5;
+                    const centerY = height * 0.47;
+                    const ampX = Math.max(60, (width * 0.5 - marginX) * 0.86);
+                    const ampY = Math.max(50, (height * 0.5 - marginY) * 0.82);
+
+                    const nx =
+                        0.66 * Math.sin(t * fairy.freqX1 + fairy.phaseOffset) +
+                        0.34 * Math.cos(t * fairy.freqX2 + fairy.phaseOffset * 1.7);
+                    const ny =
+                        0.64 * Math.sin(t * fairy.freqY1 + fairy.phaseOffset * 0.8) +
+                        0.36 * Math.sin(t * fairy.freqY2 + fairy.phaseOffset * 2.1);
+
+                    return {
+                        x: Math.min(Math.max(centerX + nx * ampX, marginX), width - marginX),
+                        y: Math.min(Math.max(centerY + ny * ampY, marginY), height - marginY)
+                    };
+                }
+
+                /**
+                 * Computes the exact axis-aligned half-extents of a rotated word glyph
+                 * including its outer stroke width so not a single pixel can clip off-screen.
+                 */
+                function getWordOuterHalfExtents(phrase, w, scaleFactor) {
+                    const sFactor = scaleFactor || 1.0;
+                    const halfStroke = phrase.strokeWidth * 0.5;
+                    const rawHalfW = (w.width * 0.5 + halfStroke) * sFactor;
+                    const rawHalfH = (w.height * 0.5 + halfStroke) * sFactor;
+                    const cosT = Math.abs(Math.cos(w.tilt || 0));
+                    const sinT = Math.abs(Math.sin(w.tilt || 0));
+
+                    return {
+                        halfW: rawHalfW * cosT + rawHalfH * sinT,
+                        halfH: rawHalfW * sinT + rawHalfH * cosT
+                    };
+                }
+
+                /**
+                 * Strictly clamps a word's center coordinates (x, y) inside safe viewport
+                 * bounds `[safePadX + halfW, width - safePadX - halfW]` and vertically
+                 * `[safePadY + halfH, height - safePadY - halfH]`.
+                 */
+                function clampWordPositionToViewport(phrase, w, candX, candY, scaleFactor) {
+                    const ext = getWordOuterHalfExtents(phrase, w, scaleFactor);
+                    const safePadX = Math.max(CONFIG.safeMarginXMin, Math.round(24 * phrase.scale));
+                    const safePadY = Math.max(CONFIG.safeMarginYMin, Math.round(36 * phrase.scale));
+
+                    const minX = Math.min(width * 0.5, safePadX + ext.halfW);
+                    const maxX = Math.max(width * 0.5, width - safePadX - ext.halfW);
+                    const minY = Math.min(height * 0.5, safePadY + ext.halfH);
+                    const maxY = Math.max(height * 0.5, height - safePadY - ext.halfH);
+
+                    return {
+                        x: Math.min(Math.max(candX, minX), maxX),
+                        y: Math.min(Math.max(candY, minY), maxY)
+                    };
+                }
+
+                function distancePointToBox(px, py, bx, by, hw, hh) {
+                    const dx = Math.max(0, Math.abs(px - bx) - hw);
+                    const dy = Math.max(0, Math.abs(py - by) - hh);
+                    return Math.hypot(dx, dy);
+                }
+
+                function boxesOverlap(ax, ay, ahw, ahh, bx, by, bhw, bhh) {
+                    return Math.abs(ax - bx) < (ahw + bhw) && Math.abs(ay - by) < (ahh + bhh);
+                }
+
+                // --------------------------------------------------------------------
+                // 5. NATURAL FLIGHT-INTEGRATED SPEECH (ARC & DIAGONAL TRAJECTORIES)
+                // --------------------------------------------------------------------
+                function selectSpeechTrajectoryStyle(fairy) {
+                    const topSafeZone = Math.max(150, height * 0.28);
+                    const bottomSafeZone = height - Math.max(150, height * 0.28);
+                    let candidates = ['arc', 'diag-up', 'diag-down'];
+
+                    if (fairy.y < topSafeZone) {
+                        candidates = candidates.filter(function (s) { return s !== 'diag-up'; });
+                    } else if (fairy.y > bottomSafeZone) {
+                        candidates = candidates.filter(function (s) { return s !== 'diag-down'; });
+                    }
+
+                    if (dialogueState.lastTrajectoryStyle && candidates.length > 1) {
+                        const nonRepeating = candidates.filter(function (s) {
+                            return s !== dialogueState.lastTrajectoryStyle;
+                        });
+                        if (nonRepeating.length > 0) {
+                            candidates = nonRepeating;
+                        }
+                    }
+
+                    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+                    dialogueState.lastTrajectoryStyle = chosen;
+                    return chosen;
+                }
+
+                function beginNaturalSpeechSession(fairy, startTimeSec, holdUntilSec) {
+                    const words = fairy.theme.words;
+                    const scale = fairy.scale;
+                    const fontSize = Math.round(CONFIG.baseFontSizePx * scale);
+                    const strokeWidth = Math.max(4.0, CONFIG.wordStrokeWidthBase * scale);
+                    const baseGap = Math.round(16 * scale);
+                    const trajectoryStyle = selectSpeechTrajectoryStyle(fairy);
+
+                    ctx.save();
+                    ctx.font = `700 ${fontSize}px "Patrick Hand", "Comic Sans MS", cursive, sans-serif`;
+                    const wordMetrics = words.map(function (text) {
+                        const m = ctx.measureText(text);
+                        const measuredAscent = m.actualBoundingBoxAscent || fontSize * 0.72;
+                        const measuredDescent = m.actualBoundingBoxDescent || fontSize * 0.28;
+                        return {
+                            text: text,
+                            width: Math.max(m.width, fontSize * 0.9),
+                            height: Math.max(measuredAscent + measuredDescent, fontSize * 1.15)
+                        };
+                    });
+                    ctx.restore();
+
+                    const safePadX = Math.max(CONFIG.safeMarginXMin, Math.round(24 * scale));
+                    const maxAllowedSpan = Math.max(120, width - safePadX * 2 - strokeWidth);
+
+                    let rawSpan = 0;
+                    for (let i = 0; i < wordMetrics.length; i++) {
+                        rawSpan += wordMetrics[i].width + (i < wordMetrics.length - 1 ? baseGap : 0);
+                    }
+
+                    const effectiveGap = rawSpan > maxAllowedSpan
+                        ? Math.max(6 * scale, baseGap - (rawSpan - maxAllowedSpan) / Math.max(1, wordMetrics.length - 1))
+                        : baseGap;
+
+                    let totalSpan = 0;
+                    for (let i = 0; i < wordMetrics.length; i++) {
+                        totalSpan += wordMetrics[i].width + (i < wordMetrics.length - 1 ? effectiveGap : 0);
+                    }
+
+                    const firstHalfOuterW = wordMetrics[0].width * 0.5 + strokeWidth * 0.5;
+                    const minStartX = safePadX + firstHalfOuterW;
+                    const maxStartX = Math.max(minStartX, width - safePadX - totalSpan + firstHalfOuterW);
+                    const anchorStartX = Math.min(Math.max(fairy.x - wordMetrics[0].width * 0.25, minStartX), maxStartX);
+
+                    const wakeBelow = trajectoryStyle === 'diag-up'
+                        ? fairy.y < height - Math.max(125, 130 * scale)
+                        : fairy.y < height - Math.max(155, 165 * scale);
+                    const wakeSignY = wakeBelow ? 1 : -1;
+
+                    const availableRightSpan = Math.max(48 * scale, width - fairy.x - safePadX);
+                    const glideBiasX = Math.min(totalSpan * 0.68, availableRightSpan);
+
+                    let glideBiasY = 0;
+                    let slopeTan = 0;
+                    let archAmp = 0;
+
+                    if (trajectoryStyle === 'diag-up') {
+                        const angleRad = (22 + Math.random() * 9) * (Math.PI / 180);
+                        slopeTan = -Math.tan(angleRad);
+                        const maxUpRoom = Math.max(24 * scale, fairy.y - Math.max(85, height * 0.13));
+                        glideBiasY = -Math.min(glideBiasX * Math.abs(slopeTan), maxUpRoom);
+                    } else if (trajectoryStyle === 'diag-down') {
+                        const angleRad = (22 + Math.random() * 9) * (Math.PI / 180);
+                        slopeTan = Math.tan(angleRad);
+                        const maxDownRoom = Math.max(24 * scale, height - Math.max(110, height * 0.16) - fairy.y);
+                        glideBiasY = Math.min(glideBiasX * Math.abs(slopeTan), maxDownRoom);
+                    } else {
+                        archAmp = (wakeBelow ? -1 : 1) * Math.min(18 * scale, height * 0.028);
+                        glideBiasY = archAmp;
+                    }
+
+                    const revealOffsets = [0.0, 1.0 / 3.0, 2.0 / 3.0];
+                    const phraseRecord = {
+                        fairyId: fairy.id,
+                        trajectoryStyle: trajectoryStyle,
+                        slopeTan: slopeTan,
+                        archAmp: archAmp,
+                        fontSize: fontSize,
+                        strokeWidth: strokeWidth,
+                        scale: scale,
+                        effectiveGap: effectiveGap,
+                        anchorStartX: anchorStartX,
+                        wakeSignY: wakeSignY,
+                        wordFill: CONFIG.wordFillColor,
+                        wordStroke: fairy.theme.wordOutlineColor,
+                        dustCore: fairy.theme.dustCore,
+                        dustHalo: fairy.theme.dustHalo,
+                        words: wordMetrics.map(function (wm, idx) {
+                            return {
+                                text: wm.text,
+                                width: wm.width,
+                                height: wm.height,
+                                baseX: anchorStartX,
+                                baseY: fairy.y + wakeSignY * CONFIG.wakeOffsetYBase * scale,
+                                x: anchorStartX,
+                                y: fairy.y + wakeSignY * CONFIG.wakeOffsetYBase * scale,
+                                tilt: 0,
+                                appearSec: startTimeSec + revealOffsets[idx],
+                                puffAtSec: holdUntilSec + idx * CONFIG.wordPuffStaggerSec,
+                                state: 'scheduled',
+                                puffStartSec: 0,
+                                puffDriftX: (Math.random() - 0.5) * 16,
+                                puffDriftY: -14 - Math.random() * 10,
+                                mistPhase: Math.random() * Math.PI * 2
+                            };
+                        })
+                    };
+
+                    activePhrases.push(phraseRecord);
+
+                    fairy.speechSession = {
+                        startSec: startTimeSec,
+                        durationSec: CONFIG.phraseSpeakDurationSec,
+                        trajectoryStyle: trajectoryStyle,
+                        glideBiasX: glideBiasX,
+                        glideBiasY: glideBiasY,
+                        phrase: phraseRecord
+                    };
+                }
+
+                function materializeWordInWake(phrase, wordIndex, owner, nowSec) {
+                    const w = phrase.words[wordIndex];
+                    const scale = phrase.scale;
+                    const strokeHalf = phrase.strokeWidth * 0.5;
+                    const otherFairy = owner.id === 'blue' ? yellowFairy : blueFairy;
+                    const safePadX = Math.max(CONFIG.safeMarginXMin, Math.round(24 * scale));
+                    const safePadY = Math.max(CONFIG.safeMarginYMin, Math.round(36 * scale));
+
+                    // Compute exact total width required for this word and all remaining words
+                    let remainingRightSpan = w.width * 0.5 + strokeHalf;
+                    for (let k = wordIndex + 1; k < phrase.words.length; k++) {
+                        remainingRightSpan += phrase.effectiveGap + phrase.words[k].width;
+                    }
+
+                    const minAllowedCenterX = safePadX + w.width * 0.5 + strokeHalf;
+                    const maxAllowedCenterX = Math.max(minAllowedCenterX, width - safePadX - remainingRightSpan);
+
+                    let targetX;
+                    if (wordIndex === 0) {
+                        const desiredFirstX = owner.x - 10 * scale;
+                        targetX = Math.min(Math.max(desiredFirstX, minAllowedCenterX), maxAllowedCenterX);
+                    } else {
+                        const prev = phrase.words[wordIndex - 1];
+                        const idealNextX = prev.baseX + prev.width * 0.5 + phrase.effectiveGap + w.width * 0.5;
+                        const liveWakeX = owner.x - 8 * scale;
+                        const desiredNextX = Math.max(liveWakeX, idealNextX);
+
+                        if (desiredNextX <= maxAllowedCenterX) {
+                            targetX = Math.max(desiredNextX, minAllowedCenterX);
+                        } else {
+                            // Compress gap slightly rather than pushing subsequent words off-screen
+                            const tightNextX = prev.baseX + prev.width * 0.5 + Math.max(4 * scale, phrase.effectiveGap * 0.45) + w.width * 0.5;
+                            targetX = Math.min(Math.max(tightNextX, minAllowedCenterX), maxAllowedCenterX);
+                        }
+                    }
+
+                    const rawWakeY = owner.y + phrase.wakeSignY * CONFIG.wakeOffsetYBase * scale;
+                    const halfOuterH = w.height * 0.5 + strokeHalf;
+                    const minAllowedY = safePadY + halfOuterH;
+                    const maxAllowedY = Math.max(minAllowedY, height - safePadY - halfOuterH);
+
+                    let targetY;
+                    if (wordIndex === 0) {
+                        let minFirstY = minAllowedY;
+                        let maxFirstY = maxAllowedY;
+                        if (phrase.trajectoryStyle === 'diag-up') {
+                            minFirstY = Math.min(maxAllowedY, minAllowedY + 68 * scale);
+                        } else if (phrase.trajectoryStyle === 'diag-down') {
+                            maxFirstY = Math.max(minAllowedY, maxAllowedY - 68 * scale);
+                        }
+                        targetY = Math.min(Math.max(rawWakeY, minFirstY), maxFirstY);
+                    } else {
+                        const prev = phrase.words[wordIndex - 1];
+                        const stepDx = Math.max(12 * scale, targetX - prev.baseX);
+
+                        if (phrase.trajectoryStyle === 'diag-up' || phrase.trajectoryStyle === 'diag-down') {
+                            const diagDeltaY = stepDx * phrase.slopeTan;
+                            const blendedY = (prev.baseY + diagDeltaY) * 0.78 + rawWakeY * 0.22;
+                            const minStepY = phrase.trajectoryStyle === 'diag-up' ? -42 * scale : 10 * scale;
+                            const maxStepY = phrase.trajectoryStyle === 'diag-up' ? -10 * scale : 42 * scale;
+                            const clampedDeltaY = Math.min(Math.max(blendedY - prev.baseY, minStepY), maxStepY);
+                            targetY = prev.baseY + clampedDeltaY;
+                        } else {
+                            const arcFactor = wordIndex === 1 ? 0.65 : -0.35;
+                            const desiredArcY = prev.baseY + phrase.archAmp * arcFactor;
+                            const blendedY = desiredArcY * 0.65 + rawWakeY * 0.35;
+                            const maxVerticalStep = 20 * scale;
+                            targetY = Math.min(Math.max(blendedY, prev.baseY - maxVerticalStep), prev.baseY + maxVerticalStep);
+                        }
+                        targetY = Math.min(Math.max(targetY, minAllowedY), maxAllowedY);
+                    }
+
+                    // Keep clear of both fairies' glowing orbs and wings
+                    const hw = w.width * 0.5 + strokeHalf + 4 * scale;
+                    const hh = w.height * 0.5 + strokeHalf + 4 * scale;
+                    const fairiesToAvoid = [owner, otherFairy];
+
+                    for (let fIdx = 0; fIdx < fairiesToAvoid.length; fIdx++) {
+                        const f = fairiesToAvoid[fIdx];
+                        if (!f.visible) continue;
+                        const minClearance = (f.id === owner.id ? 54 : 66) * scale;
+                        const dist = distancePointToBox(f.x, f.y, targetX, targetY, hw, hh);
+                        if (dist < minClearance) {
+                            const pushDir = targetY >= f.y ? 1 : -1;
+                            targetY = Math.min(
+                                Math.max(targetY + pushDir * (minClearance - dist + 4 * scale), minAllowedY),
+                                maxAllowedY
+                            );
+                        }
+                    }
+
+                    // Prevent overlap with any other visible words on screen
+                    for (let pIdx = 0; pIdx < activePhrases.length; pIdx++) {
+                        const ap = activePhrases[pIdx];
+                        for (let j = 0; j < ap.words.length; j++) {
+                            const ow = ap.words[j];
+                            if (ow === w || ow.state === 'scheduled') continue;
+                            const ohw = ow.width * 0.5 + ap.strokeWidth * 0.5 + 4 * scale;
+                            const ohh = ow.height * 0.5 + ap.strokeWidth * 0.5 + 4 * scale;
+                            if (boxesOverlap(targetX, targetY, hw, hh, ow.x, ow.y, ohw, ohh)) {
+                                const shiftY = targetY <= ow.y ? -(ohh + hh + 6 * scale) : (ohh + hh + 6 * scale);
+                                targetY = Math.min(Math.max(targetY + shiftY, minAllowedY), maxAllowedY);
+                            }
+                        }
+                    }
+
+                    // Compute subtle calligraphic tilt aligned with trajectory
+                    let tilt;
+                    if (phrase.trajectoryStyle === 'diag-up' || phrase.trajectoryStyle === 'diag-down') {
+                        const baseDiagAngle = Math.atan(phrase.slopeTan);
+                        if (wordIndex > 0) {
+                            const prev = phrase.words[wordIndex - 1];
+                            const actualAngle = Math.atan2(targetY - prev.baseY, Math.max(12, targetX - prev.baseX));
+                            tilt = Math.max(-0.24, Math.min(0.24, actualAngle * 0.55));
+                        } else {
+                            tilt = Math.max(-0.22, Math.min(0.22, baseDiagAngle * 0.5));
+                        }
+                    } else {
+                        tilt = Math.max(-0.10, Math.min(0.10, owner.vy * 0.016));
+                        if (wordIndex > 0) {
+                            const prev = phrase.words[wordIndex - 1];
+                            const slopeAngle = Math.atan2(targetY - prev.baseY, Math.max(12, targetX - prev.baseX));
+                            tilt = Math.max(-0.11, Math.min(0.11, slopeAngle * 0.6));
+                        }
+                    }
+
+                    w.tilt = tilt;
+
+                    // Final authoritative viewport clamp accounting for rotated outer stroke box
+                    const finalClamped = clampWordPositionToViewport(phrase, w, targetX, targetY, 1.0);
+                    w.baseX = finalClamped.x;
+                    w.baseY = finalClamped.y;
+                    w.x = finalClamped.x;
+                    w.y = finalClamped.y;
+                    w.appearSec = nowSec;
+                    w.state = 'visible';
+
+                    // Subtle dust sparkle at the fairy when releasing the word
+                    for (let d = 0; d < 7; d++) {
+                        const ang = (Math.PI * 2 * d) / 7 + Math.random() * 0.4;
+                        const spd = 0.4 + Math.random() * 1.1;
+                        dustParticles.push({
+                            x: owner.x + (Math.random() - 0.5) * 14,
+                            y: owner.y + (Math.random() - 0.5) * 14,
+                            vx: Math.cos(ang) * spd,
+                            vy: Math.sin(ang) * spd + 0.2,
+                            size: (1.8 + Math.random() * 1.8) * scale,
+                            life: 0.78,
+                            decay: 0.024 + Math.random() * 0.012,
+                            isBurst: true,
+                            dustCore: phrase.dustCore,
+                            dustHalo: phrase.dustHalo
+                        });
+                    }
+                }
+
+                // --------------------------------------------------------------------
+                // 6. TAP-TO-PUFF CASCADE, RESPAWN & OPPORTUNISTIC SCHEDULER
+                // --------------------------------------------------------------------
+                function spawnPuffCloud(fairy) {
+                    const s = fairy.scale;
+                    puffClouds.push({
+                        x: fairy.x,
+                        y: fairy.y,
+                        radius: 22 * s,
+                        maxRadius: 112 * s,
+                        alpha: 0.52,
+                        color: fairy.theme.puffCloud
+                    });
+
+                    for (let j = 0; j < 6; j++) {
+                        const lobeAngle = (Math.PI * 2 * j) / 6 + Math.random() * 0.4;
+                        const lobeDist = 14 * s + Math.random() * 14 * s;
+                        puffClouds.push({
+                            x: fairy.x + Math.cos(lobeAngle) * lobeDist,
+                            y: fairy.y + Math.sin(lobeAngle) * lobeDist,
+                            radius: 14 * s,
+                            maxRadius: (56 + Math.random() * 26) * s,
+                            alpha: 0.40,
+                            color: fairy.theme.puffCloud
+                        });
+                    }
+
+                    for (let i = 0; i < 28; i++) {
+                        const angle = (Math.PI * 2 * i) / 28 + (Math.random() - 0.5) * 0.35;
+                        const speed = 0.9 + Math.random() * 2.8;
+                        dustParticles.push({
+                            x: fairy.x + Math.cos(angle) * 10 * s,
+                            y: fairy.y + Math.sin(angle) * 10 * s,
+                            vx: Math.cos(angle) * speed,
+                            vy: Math.sin(angle) * speed - 0.25,
+                            size: (2.6 + Math.random() * 3.4) * s,
+                            life: 1.0,
+                            decay: 0.015 + Math.random() * 0.012,
+                            isBurst: true,
+                            dustCore: fairy.theme.dustCore,
+                            dustHalo: fairy.theme.dustHalo
+                        });
+                    }
+                }
+
+                function puffWordsForFairy(fairyId) {
+                    for (let pIdx = activePhrases.length - 1; pIdx >= 0; pIdx--) {
+                        const phrase = activePhrases[pIdx];
+                        if (phrase.fairyId !== fairyId) continue;
+
+                        for (let i = phrase.words.length - 1; i >= 0; i--) {
+                            const w = phrase.words[i];
+                            if (w.state === 'scheduled') {
+                                phrase.words.splice(i, 1);
+                            } else if (w.state === 'visible') {
+                                w.state = 'puffed';
+                                w.puffStartSec = clockSec;
+                                for (let s = 0; s < 8; s++) {
+                                    const ang = (Math.PI * 2 * s) / 8 + Math.random() * 0.5;
+                                    const spd = 0.6 + Math.random() * 1.4;
+                                    dustParticles.push({
+                                        x: w.x + (Math.random() - 0.5) * 18,
+                                        y: w.y + (Math.random() - 0.5) * 10,
+                                        vx: Math.cos(ang) * spd,
+                                        vy: Math.sin(ang) * spd - 0.25,
+                                        size: (1.8 + Math.random() * 2.0) * phrase.scale,
+                                        life: 0.85,
+                                        decay: 0.026 + Math.random() * 0.014,
+                                        isBurst: true,
+                                        dustCore: phrase.dustCore,
+                                        dustHalo: phrase.dustHalo
+                                    });
+                                }
+                            }
+                        }
+
+                        if (phrase.words.length === 0) {
+                            activePhrases.splice(pIdx, 1);
+                        }
+                    }
+                }
+
+                function puffFairyAway(fairy) {
+                    if (!fairy.visible) return;
+                    spawnPuffCloud(fairy);
+                    fairy.visible = false;
+                    fairy.speechSession = null;
+                    fairy.vx = 0;
+                    fairy.vy = 0;
+                    puffWordsForFairy(fairy.id);
+                }
+
+                function scheduleRespawnIfNeeded() {
+                    if (respawnTimerId !== null) return;
+                    respawnTimerId = window.setTimeout(function () {
+                        respawnTimerId = null;
+
+                        const marginX = Math.max(90, width * 0.16);
+                        const marginY = Math.max(90, height * 0.18);
+                        const spanX = Math.max(60, width - marginX * 2);
+                        const spanY = Math.max(60, height - marginY * 2);
+
+                        blueFairy.x = marginX + Math.random() * (spanX * 0.45);
+                        blueFairy.y = marginY + Math.random() * spanY;
+                        blueFairy.vx = 0;
+                        blueFairy.vy = 0;
+                        blueFairy.speechSession = null;
+                        blueFairy.visible = true;
+
+                        yellowFairy.x = width - marginX - Math.random() * (spanX * 0.45);
+                        yellowFairy.y = marginY + Math.random() * spanY;
+                        yellowFairy.vx = 0;
+                        yellowFairy.vy = 0;
+                        yellowFairy.speechSession = null;
+                        yellowFairy.visible = true;
+
+                        spawnPuffCloud(blueFairy);
+                        spawnPuffCloud(yellowFairy);
+
+                        dialogueState.waitingSinceSec = null;
+                        dialogueState.pendingYellowAtSec = null;
+                        dialogueState.pendingHoldUntilSec = null;
+                        dialogueState.yellowTriggered = false;
+                        dialogueState.nextCycleAtSec =
+                            clockSec +
+                            CONFIG.dialogueMinDelaySec +
+                            Math.random() * (CONFIG.dialogueMaxDelaySec - CONFIG.dialogueMinDelaySec);
+                    }, CONFIG.respawnDelayMs);
+                }
+
+                function handleFairyTap(tappedFairy, otherFairy) {
+                    if (!tappedFairy.visible) return;
+
+                    puffFairyAway(tappedFairy);
+
+                    dialogueState.waitingSinceSec = null;
+                    dialogueState.pendingYellowAtSec = null;
+                    dialogueState.pendingHoldUntilSec = null;
+                    dialogueState.yellowTriggered = false;
+
+                    if (delayedPuffTimerId !== null) {
+                        window.clearTimeout(delayedPuffTimerId);
+                        delayedPuffTimerId = null;
+                    }
+
+                    if (otherFairy.visible) {
+                        delayedPuffTimerId = window.setTimeout(function () {
+                            delayedPuffTimerId = null;
+                            puffFairyAway(otherFairy);
+                            scheduleRespawnIfNeeded();
+                        }, CONFIG.secondFairyPuffDelayMs);
+                    } else {
+                        scheduleRespawnIfNeeded();
+                    }
+                }
+
+                function findTappedFairy(clientX, clientY) {
+                    let closestFairy = null;
+                    let bestDist = Infinity;
+
+                    fairies.forEach(function (f) {
+                        if (!f.visible) return;
+                        const hitRadius = CONFIG.fairyHitRadiusBase * f.scale;
+                        const dist = Math.hypot(clientX - f.x, clientY - f.y);
+                        if (dist <= hitRadius && dist < bestDist) {
+                            bestDist = dist;
+                            closestFairy = f;
+                        }
+                    });
+
+                    return closestFairy;
+                }
+
+                // Taps go to the page; only a tap on a fairy is taken (and its click kept from opening a book)
+                let swallowClickUntil = 0;
+                document.addEventListener('click', function (e) {
+                    if (performance.now() < swallowClickUntil) { e.preventDefault(); e.stopPropagation(); swallowClickUntil = 0; }
+                }, true);
+                document.addEventListener('pointerdown', function (e) {
+                    try {
+                        if (e.target && e.target.closest && e.target.closest('#tabbar')) return;
+                        const hitFairy = findTappedFairy(e.clientX, e.clientY);
+                        if (!hitFairy) return;
+                        swallowClickUntil = performance.now() + 700;
+                        if (hitFairy.id === 'blue') {
+                            handleFairyTap(blueFairy, yellowFairy);
+                        } else if (hitFairy.id === 'yellow') {
+                            handleFairyTap(yellowFairy, blueFairy);
+                        }
+                    } catch (err) {
+                        // Ignore isolated pointer faults
+                    }
+                }, true);
+
+                function updateDialogueScheduler(nowSec) {
+                    if (!blueFairy.visible || !yellowFairy.visible) return;
+
+                    if (
+                        activePhrases.length === 0 &&
+                        dialogueState.pendingYellowAtSec === null &&
+                        nowSec >= dialogueState.nextCycleAtSec
+                    ) {
+                        if (dialogueState.waitingSinceSec === null) {
+                            dialogueState.waitingSinceSec = nowSec;
+                        }
+
+                        const movingOrTurningRightward = blueFairy.vx >= -0.35;
+                        const fallbackReached = (nowSec - dialogueState.waitingSinceSec) >= CONFIG.opportunisticMaxWaitSec;
+
+                        if (movingOrTurningRightward || fallbackReached) {
+                            dialogueState.waitingSinceSec = null;
+
+                            const yellowStartSec = nowSec + CONFIG.phraseSpeakDurationSec;
+                            const holdUntilSec =
+                                nowSec + CONFIG.phraseSpeakDurationSec * 2 + CONFIG.sentenceHoldDurationSec;
+
+                            beginNaturalSpeechSession(blueFairy, nowSec, holdUntilSec);
+                            dialogueState.pendingYellowAtSec = yellowStartSec;
+                            dialogueState.pendingHoldUntilSec = holdUntilSec;
+                            dialogueState.yellowTriggered = false;
+
+                            const puffEndSec =
+                                holdUntilSec + CONFIG.wordPuffStaggerSec * 2 + CONFIG.wordPuffFadeSec;
+                            dialogueState.nextCycleAtSec =
+                                puffEndSec +
+                                CONFIG.dialogueMinDelaySec +
+                                Math.random() * (CONFIG.dialogueMaxDelaySec - CONFIG.dialogueMinDelaySec);
+                        }
+                    }
+
+                    if (
+                        !dialogueState.yellowTriggered &&
+                        dialogueState.pendingYellowAtSec !== null &&
+                        nowSec >= dialogueState.pendingYellowAtSec
+                    ) {
+                        dialogueState.yellowTriggered = true;
+                        const holdUntil =
+                            dialogueState.pendingHoldUntilSec ||
+                            nowSec + CONFIG.phraseSpeakDurationSec + CONFIG.sentenceHoldDurationSec;
+                        dialogueState.pendingYellowAtSec = null;
+                        beginNaturalSpeechSession(yellowFairy, nowSec, holdUntil);
+                    }
+                }
+
+                // --------------------------------------------------------------------
+                // 7. RENDERING PIPELINE (TWILIGHT FOREST, FAIRY ANATOMY, PARTICLES & WORDS)
+                // --------------------------------------------------------------------
+                function drawBackground(nowMs) {
+                    // Transparent: the Library's own background shows through
+                    ctx.clearRect(0, 0, width, height);
+
+                    fairies.forEach(function (f) {
+                        if (!f.visible) return;
+                        const ambientGlow = ctx.createRadialGradient(f.x, f.y, 10, f.x, f.y, 230 * f.scale);
+                        ambientGlow.addColorStop(0, f.theme.haloMid);
+                        ambientGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                        ctx.fillStyle = ambientGlow;
+                        ctx.fillRect(0, 0, width, height);
+                    });
+
+                    ambientMotes.forEach(function (m) {
+                        m.x += m.vx + Math.sin(nowMs * 0.001 + m.phase) * 0.15;
+                        m.y += m.vy;
+                        if (m.y < -10) m.y = height + 10;
+                        if (m.x < -10) m.x = width + 10;
+                        if (m.x > width + 10) m.x = -10;
+
+                        const twinkle = 0.5 + 0.5 * Math.sin(nowMs * 0.0025 + m.phase);
+                        ctx.beginPath();
+                        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+                        ctx.fillStyle = `rgba(186, 230, 253, ${m.alpha * twinkle})`;
+                        ctx.fill();
+                    });
+                }
+
+                function drawWing(fairy, options) {
+                    const { length, widthFactor, baseAngle, flapAngle, squashX, isUpper, mirrorSign } = options;
+                    const theme = fairy.theme;
+
+                    ctx.save();
+                    ctx.rotate(baseAngle + flapAngle * mirrorSign);
+                    ctx.scale(mirrorSign * squashX, 1);
+
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    if (isUpper) {
+                        ctx.bezierCurveTo(
+                            length * 0.25, -length * widthFactor * 0.95,
+                            length * 0.78, -length * widthFactor * 0.85,
+                            length, -length * 0.08
+                        );
+                        ctx.bezierCurveTo(
+                            length * 0.85, length * widthFactor * 0.65,
+                            length * 0.30, length * widthFactor * 0.55,
+                            0, 0
+                        );
+                    } else {
+                        ctx.bezierCurveTo(
+                            length * 0.25, -length * widthFactor * 0.85,
+                            length * 0.85, -length * widthFactor * 0.75,
+                            length, 0
+                        );
+                        ctx.bezierCurveTo(
+                            length * 0.85, length * widthFactor * 0.75,
+                            length * 0.25, length * widthFactor * 0.85,
+                            0, 0
+                        );
+                    }
+                    ctx.closePath();
+
+                    const wingGrad = ctx.createLinearGradient(0, 0, length, 0);
+                    wingGrad.addColorStop(0, theme.wingBottom);
+                    wingGrad.addColorStop(0.7, theme.wingTop);
+                    wingGrad.addColorStop(1, 'rgba(255, 255, 255, 0.08)');
+                    ctx.fillStyle = wingGrad;
+                    ctx.fill();
+
+                    ctx.save();
+                    ctx.clip();
+                    ctx.strokeStyle = theme.vein;
+                    ctx.lineWidth = isUpper ? 1.15 : 0.95;
+                    ctx.lineCap = 'round';
+
+                    if (isUpper) {
+                        ctx.beginPath();
+                        ctx.moveTo(4, 0);
+                        ctx.quadraticCurveTo(length * 0.48, -length * 0.06, length * 0.86, -length * 0.05);
+                        ctx.stroke();
+
+                        ctx.beginPath();
+                        ctx.moveTo(length * 0.18, -length * 0.02);
+                        ctx.quadraticCurveTo(length * 0.42, -length * widthFactor * 0.48, length * 0.68, -length * widthFactor * 0.42);
+                        ctx.stroke();
+
+                        ctx.beginPath();
+                        ctx.moveTo(length * 0.22, length * 0.02);
+                        ctx.quadraticCurveTo(length * 0.48, length * widthFactor * 0.35, length * 0.74, length * widthFactor * 0.25);
+                        ctx.stroke();
+
+                        ctx.beginPath();
+                        ctx.moveTo(length * 0.34, -length * widthFactor * 0.22);
+                        ctx.quadraticCurveTo(length * 0.38, 0, length * 0.32, length * widthFactor * 0.22);
+                        ctx.stroke();
+
+                        ctx.beginPath();
+                        ctx.moveTo(length * 0.52, -length * widthFactor * 0.32);
+                        ctx.quadraticCurveTo(length * 0.56, -length * 0.05, length * 0.48, length * widthFactor * 0.24);
+                        ctx.stroke();
+                    } else {
+                        ctx.beginPath();
+                        ctx.moveTo(3, 0);
+                        ctx.quadraticCurveTo(length * 0.5, -length * 0.04, length * 0.82, 0);
+                        ctx.stroke();
+
+                        ctx.beginPath();
+                        ctx.moveTo(length * 0.25, 0);
+                        ctx.quadraticCurveTo(length * 0.48, -length * widthFactor * 0.4, length * 0.7, -length * widthFactor * 0.32);
+                        ctx.stroke();
+
+                        ctx.beginPath();
+                        ctx.moveTo(length * 0.28, 0);
+                        ctx.quadraticCurveTo(length * 0.5, length * widthFactor * 0.4, length * 0.72, length * widthFactor * 0.3);
+                        ctx.stroke();
+                    }
+
+                    ctx.restore();
+
+                    ctx.strokeStyle = theme.outline;
+                    ctx.lineWidth = 1.0;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                function drawSwirlArcs(fairy, nowMs) {
+                    ctx.save();
+                    ctx.strokeStyle = fairy.theme.arc;
+                    ctx.lineCap = 'round';
+
+                    const baseRadius = 31 * fairy.scale;
+                    const rot = nowMs * 0.0008 + fairy.phaseOffset;
+
+                    const arcs = [
+                        { r: baseRadius, start: -0.6 + rot, end: 0.45 + rot, w: 1.2 },
+                        { r: baseRadius + 6 * fairy.scale, start: 1.8 - rot * 0.8, end: 2.85 - rot * 0.8, w: 1.0 },
+                        { r: baseRadius + 11 * fairy.scale, start: 2.1 + rot * 0.6, end: 3.3 + rot * 0.6, w: 0.9 },
+                        { r: baseRadius + 4 * fairy.scale, start: -2.4 - rot, end: -1.65 - rot, w: 1.1 }
+                    ];
+
+                    arcs.forEach(function (a) {
+                        ctx.beginPath();
+                        ctx.lineWidth = a.w;
+                        ctx.arc(0, 0, a.r, a.start, a.end);
+                        ctx.stroke();
+                    });
+
+                    ctx.restore();
+                }
+
+                function drawGlowingOrb(fairy, nowMs) {
+                    const theme = fairy.theme;
+                    const coreRadius = 21 * fairy.scale;
+                    const pulse = 1 + Math.sin(nowMs * 0.006 + fairy.phaseOffset) * 0.05;
+
+                    ctx.save();
+
+                    const outerGlow = ctx.createRadialGradient(0, 0, coreRadius * 0.35, 0, 0, coreRadius * 2.3 * pulse);
+                    outerGlow.addColorStop(0, theme.haloInner);
+                    outerGlow.addColorStop(0.5, theme.haloMid);
+                    outerGlow.addColorStop(1, theme.haloOuter);
+
+                    ctx.fillStyle = outerGlow;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, coreRadius * 2.3 * pulse, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    fairy.fuzzySeeds.forEach(function (seed) {
+                        const wobble = Math.sin(nowMs * 0.004 * seed.speed + seed.phase) * 1.8;
+                        const r = (coreRadius * 0.92 + seed.radiusOffset + wobble) * pulse;
+                        ctx.beginPath();
+                        ctx.arc(Math.cos(seed.angle) * r, Math.sin(seed.angle) * r, seed.size * fairy.scale, 0, Math.PI * 2);
+                        ctx.fillStyle = theme.fuzzyEdgeColor;
+                        ctx.fill();
+                    });
+
+                    const innerGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, coreRadius * 0.95 * pulse);
+                    innerGrad.addColorStop(0, '#ffffff');
+                    innerGrad.addColorStop(0.62, 'rgba(255, 255, 255, 0.95)');
+                    innerGrad.addColorStop(0.88, theme.haloInner);
+                    innerGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+                    ctx.fillStyle = innerGrad;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, coreRadius * pulse, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.restore();
+                }
+
+                function drawFairy(fairy, nowMs) {
+                    if (!fairy.visible) return;
+
+                    ctx.save();
+                    ctx.translate(fairy.x, fairy.y);
+                    ctx.rotate(fairy.tiltAngle);
+
+                    const upperFlap = Math.sin(fairy.wingPhase) * 0.32;
+                    const lowerFlap = Math.sin(fairy.wingPhase - 0.55) * 0.26;
+                    const upperSquash = 0.88 + Math.cos(fairy.wingPhase) * 0.14;
+                    const lowerSquash = 0.90 + Math.cos(fairy.wingPhase - 0.55) * 0.12;
+                    const s = fairy.scale;
+
+                    ctx.save();
+                    ctx.translate(-8 * s, -12 * s);
+                    drawWing(fairy, { length: 84 * s, widthFactor: 0.42, baseAngle: -Math.PI * 0.63, flapAngle: upperFlap, squashX: upperSquash, isUpper: true, mirrorSign: 1 });
+                    ctx.restore();
+
+                    ctx.save();
+                    ctx.translate(8 * s, -12 * s);
+                    drawWing(fairy, { length: 80 * s, widthFactor: 0.40, baseAngle: -Math.PI * 0.34, flapAngle: -upperFlap, squashX: upperSquash, isUpper: true, mirrorSign: 1 });
+                    ctx.restore();
+
+                    ctx.save();
+                    ctx.translate(-14 * s, 12 * s);
+                    drawWing(fairy, { length: 34 * s, widthFactor: 0.52, baseAngle: Math.PI * 0.86, flapAngle: lowerFlap, squashX: lowerSquash, isUpper: false, mirrorSign: 1 });
+                    ctx.restore();
+
+                    ctx.save();
+                    ctx.translate(6 * s, 16 * s);
+                    drawWing(fairy, { length: 30 * s, widthFactor: 0.50, baseAngle: Math.PI * 0.44, flapAngle: -lowerFlap, squashX: lowerSquash, isUpper: false, mirrorSign: 1 });
+                    ctx.restore();
+
+                    drawSwirlArcs(fairy, nowMs);
+                    drawGlowingOrb(fairy, nowMs);
+
+                    ctx.restore();
+                }
+
+                function updateAndDrawParticles() {
+                    fairies.forEach(function (f) {
+                        if (!f.visible) return;
+                        const spawnProb = f.speechSession ? 0.68 : 0.42;
+                        if (Math.random() < spawnProb) {
+                            const spreadAngle = Math.random() * Math.PI * 2;
+                            const spreadDist = Math.random() * 14 * f.scale;
+                            dustParticles.push({
+                                x: f.x + Math.cos(spreadAngle) * spreadDist,
+                                y: f.y + 12 * f.scale + Math.sin(spreadAngle) * spreadDist * 0.5,
+                                vx: -f.vx * 0.14 + (Math.random() - 0.5) * 0.55,
+                                vy: 0.45 + Math.random() * 0.75,
+                                size: (2.2 + Math.random() * 2.8) * f.scale,
+                                life: 1.0,
+                                decay: 0.011 + Math.random() * 0.008,
+                                isBurst: false,
+                                dustCore: f.theme.dustCore,
+                                dustHalo: f.theme.dustHalo
+                            });
+                        }
+                    });
+
+                    for (let i = dustParticles.length - 1; i >= 0; i--) {
+                        const p = dustParticles[i];
+                        p.x += p.vx;
+                        p.y += p.vy;
+                        if (p.isBurst) {
+                            p.vx *= 0.94;
+                            p.vy *= 0.94;
+                        } else {
+                            p.x += Math.sin(p.life * 8) * 0.25;
+                        }
+                        p.life -= p.decay;
+
+                        if (p.life <= 0) {
+                            dustParticles.splice(i, 1);
+                            continue;
+                        }
+
+                        ctx.save();
+                        ctx.globalAlpha = Math.max(0, p.life);
+                        const grad = ctx.createRadialGradient(p.x, p.y, 0.5, p.x, p.y, p.size * 2.4);
+                        grad.addColorStop(0, p.dustCore);
+                        grad.addColorStop(0.5, p.dustHalo);
+                        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                        ctx.fillStyle = grad;
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, p.size * 2.4, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                    }
+
+                    for (let i = puffClouds.length - 1; i >= 0; i--) {
+                        const c = puffClouds[i];
+                        c.radius += (c.maxRadius - c.radius) * 0.065;
+                        c.alpha -= 0.024;
+
+                        if (c.alpha <= 0.01) {
+                            puffClouds.splice(i, 1);
+                            continue;
+                        }
+
+                        ctx.save();
+                        ctx.globalAlpha = Math.max(0, c.alpha);
+                        const puffGrad = ctx.createRadialGradient(c.x, c.y, c.radius * 0.08, c.x, c.y, c.radius);
+                        puffGrad.addColorStop(0, c.color);
+                        puffGrad.addColorStop(0.65, c.color.replace(/0\.\d+\)$/, '0.12)'));
+                        puffGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                        ctx.fillStyle = puffGrad;
+                        ctx.beginPath();
+                        ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                }
+
+                function renderWordGlyph(phrase, w, x, y, scaleFactor, alpha) {
+                    const safePos = clampWordPositionToViewport(phrase, w, x, y, scaleFactor);
+
+                    ctx.save();
+                    ctx.translate(safePos.x, safePos.y);
+                    ctx.rotate(w.tilt);
+                    ctx.scale(scaleFactor, scaleFactor);
+                    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+                    ctx.font = `700 ${phrase.fontSize}px "Patrick Hand", "Comic Sans MS", cursive, sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.lineJoin = 'round';
+                    ctx.lineCap = 'round';
+
+                    // Strictly ZERO text shadow or glow
+                    ctx.shadowColor = 'transparent';
+                    ctx.shadowBlur = 0;
+                    ctx.shadowOffsetX = 0;
+                    ctx.shadowOffsetY = 0;
+
+                    ctx.strokeStyle = phrase.wordStroke;
+                    ctx.lineWidth = phrase.strokeWidth;
+                    ctx.strokeText(w.text, 0, 0);
+
+                    ctx.fillStyle = phrase.wordFill;
+                    ctx.fillText(w.text, 0, 0);
+                    ctx.restore();
+                }
+
+                function updateAndDrawWords(nowSec) {
+                    for (let pIdx = activePhrases.length - 1; pIdx >= 0; pIdx--) {
+                        const phrase = activePhrases[pIdx];
+                        const owner = phrase.fairyId === 'blue' ? blueFairy : yellowFairy;
+
+                        for (let i = phrase.words.length - 1; i >= 0; i--) {
+                            const w = phrase.words[i];
+
+                            if (w.state === 'scheduled') {
+                                if (nowSec < w.appearSec) continue;
+                                if (!owner.visible) {
+                                    phrase.words.splice(i, 1);
+                                    continue;
+                                }
+                                materializeWordInWake(phrase, i, owner, nowSec);
+                            }
+
+                            if (w.state === 'visible' && nowSec >= w.puffAtSec) {
+                                w.state = 'puffed';
+                                w.puffStartSec = nowSec;
+
+                                for (let s = 0; s < 9; s++) {
+                                    const ang = (Math.PI * 2 * s) / 9 + Math.random() * 0.5;
+                                    const spd = 0.6 + Math.random() * 1.6;
+                                    dustParticles.push({
+                                        x: w.x + (Math.random() - 0.5) * 20,
+                                        y: w.y + (Math.random() - 0.5) * 12,
+                                        vx: Math.cos(ang) * spd,
+                                        vy: Math.sin(ang) * spd - 0.3,
+                                        size: (1.8 + Math.random() * 2.1) * phrase.scale,
+                                        life: 0.85,
+                                        decay: 0.025 + Math.random() * 0.015,
+                                        isBurst: true,
+                                        dustCore: phrase.dustCore,
+                                        dustHalo: phrase.dustHalo
+                                    });
+                                }
+                            }
+
+                            const elapsedSinceAppear = Math.max(0, nowSec - w.appearSec);
+                            const rawX = w.baseX + Math.sin(elapsedSinceAppear * 1.65 + w.mistPhase) * 2.0 * phrase.scale;
+                            const rawY = w.baseY + Math.cos(elapsedSinceAppear * 1.3 + w.mistPhase) * 2.2 * phrase.scale - elapsedSinceAppear * 0.9;
+
+                            const clampedLive = clampWordPositionToViewport(phrase, w, rawX, rawY, 1.0);
+                            w.x = clampedLive.x;
+                            w.y = clampedLive.y;
+
+                            if (w.state === 'puffed') {
+                                const progress = Math.min(1, (nowSec - w.puffStartSec) / CONFIG.wordPuffFadeSec);
+                                if (progress >= 1) {
+                                    phrase.words.splice(i, 1);
+                                    continue;
+                                }
+                                const puffScale = 1 + progress * 0.22;
+                                const clampedPuff = clampWordPositionToViewport(
+                                    phrase,
+                                    w,
+                                    w.x + w.puffDriftX * progress,
+                                    w.y + w.puffDriftY * progress,
+                                    puffScale
+                                );
+                                renderWordGlyph(
+                                    phrase,
+                                    w,
+                                    clampedPuff.x,
+                                    clampedPuff.y,
+                                    puffScale,
+                                    1 - progress
+                                );
+                                continue;
+                            }
+
+                            renderWordGlyph(phrase, w, w.x, w.y, 1, Math.min(1, elapsedSinceAppear / 0.14));
+                        }
+
+                        if (phrase.words.length === 0) {
+                            activePhrases.splice(pIdx, 1);
+                        }
+                    }
+                }
+
+                // --------------------------------------------------------------------
+                // 8. CONTINUOUS FAIRY FLIGHT KINEMATICS & ANIMATION LOOP
+                // --------------------------------------------------------------------
+                function updateFairiesPhysics(dt, nowSec) {
+                    fairies.forEach(function (f) {
+                        if (!f.visible) return;
+
+                        f.hoverTime += 0.032 * dt;
+                        f.wingPhase += (f.speechSession ? 0.39 : 0.34) * dt;
+
+                        const wander = computeWanderTarget(f, f.hoverTime);
+                        let targetX = wander.x;
+                        let targetY = wander.y;
+
+                        if (f.speechSession) {
+                            const session = f.speechSession;
+                            const elapsed = nowSec - session.startSec;
+
+                            if (elapsed >= session.durationSec) {
+                                f.speechSession = null;
+                            } else {
+                                const progress = Math.max(0, Math.min(1, elapsed / session.durationSec));
+                                const bellEnvelope = Math.sin(Math.PI * progress);
+
+                                const marginX = Math.max(65, width * 0.08);
+                                const marginY = Math.max(65, height * 0.10);
+
+                                targetX = Math.min(Math.max(wander.x + bellEnvelope * session.glideBiasX, marginX), width - marginX);
+                                targetY = Math.min(Math.max(wander.y + bellEnvelope * session.glideBiasY, marginY), height - marginY);
+                            }
+                        }
+
+                        f.targetX = targetX;
+                        f.targetY = targetY;
+
+                        const springK = 0.032;
+                        const damping = 0.88;
+                        const ax = (f.targetX - f.x) * springK;
+                        const ay = (f.targetY - f.y) * springK;
+
+                        f.vx = (f.vx + ax) * damping;
+                        f.vy = (f.vy + ay) * damping;
+
+                        f.x += f.vx * dt;
+                        f.y += f.vy * dt;
+                    });
+
+                    if (blueFairy.visible && yellowFairy.visible) {
+                        const dx = blueFairy.x - yellowFairy.x;
+                        const dy = blueFairy.y - yellowFairy.y;
+                        const dist = Math.hypot(dx, dy);
+                        const minSeparation = CONFIG.minFairySeparationBase * blueFairy.scale;
+
+                        if (dist < minSeparation && dist > 0.001) {
+                            const overlap = (minSeparation - dist) / minSeparation;
+                            const pushStrength = overlap * 0.42 * dt;
+                            const nx = dx / dist;
+                            const ny = dy / dist;
+
+                            blueFairy.vx += nx * pushStrength;
+                            blueFairy.vy += ny * pushStrength;
+                            yellowFairy.vx -= nx * pushStrength;
+                            yellowFairy.vy -= ny * pushStrength;
+                        }
+                    }
+
+                    fairies.forEach(function (f) {
+                        if (!f.visible) return;
+                        const targetTilt = Math.max(-0.30, Math.min(0.30, f.vx * 0.035));
+                        f.tiltAngle += (targetTilt - f.tiltAngle) * 0.14;
+                    });
+                }
+
+                function animate(nowMs) {
+                    try {
+                        const dt = Math.min((nowMs - lastFrameMs) / 16.67, 2.5);
+                        lastFrameMs = nowMs;
+                        clockSec += (dt * 16.67) / 1000;
+
+                        updateDialogueScheduler(clockSec);
+                        updateFairiesPhysics(dt, clockSec);
+
+                        drawBackground(nowMs);
+                        updateAndDrawParticles();
+                        drawFairy(blueFairy, nowMs);
+                        drawFairy(yellowFairy, nowMs);
+                        updateAndDrawWords(clockSec);
+                    } catch (err) {
+                        // Keep animation loop resilient across frames
+                    }
+
+                    requestAnimationFrame(animate);
+                }
+
+                lastFrameMs = performance.now();
+                requestAnimationFrame(animate);
+            }
+
+            // Immediate + lifecycle-safe initialization
+            if (document.readyState === 'complete' || document.readyState === 'interactive') {
+                bootstrap();
+            }
+            document.addEventListener('DOMContentLoaded', bootstrap);
+            window.addEventListener('load', bootstrap);
+        })();
