@@ -715,12 +715,13 @@
                     '@keyframes fairyPeek{0%,30%,100%{transform:rotate(0)}4%{transform:rotate(-2.2deg)}8%{transform:rotate(2deg)}' +
                     '12%{transform:rotate(-1.4deg)}16%{transform:rotate(1deg)}20%{transform:rotate(-.5deg)}24%{transform:rotate(.3deg)}}' +
                     // Glow of the two fairies hiding behind the book: blue peeks out on the left, yellow on the right
+                    '@keyframes fairyGlowIn{0%{opacity:0;transform:scale(.9)}100%{opacity:.6;transform:scale(.96)}}' +
                     '@keyframes fairyGlow{0%,100%{opacity:.6;transform:scale(.96)}50%{opacity:1;transform:scale(1.04)}}' +
-                    '.slot .bk.fairy-peek{transform-origin:50% 100%;animation:fairyPeek 2.6s ease-in-out infinite;position:relative;isolation:isolate}' +
+                    '.slot .bk.fairy-peek{transform-origin:50% 100%;animation:fairyPeek 2.6s ease-in-out 2.4s infinite;position:relative;isolation:isolate}' +
                     '.slot .bk.fairy-peek::before{content:"";position:absolute;left:-38%;right:-38%;top:-10%;bottom:2%;z-index:-1;pointer-events:none;' +
                     'background:radial-gradient(closest-side at 22% 46%,rgba(160,245,255,1),rgba(56,189,248,.6) 50%,transparent),' +
                     'radial-gradient(closest-side at 78% 56%,rgba(254,240,138,1),rgba(250,204,21,.6) 50%,transparent);' +
-                    'filter:blur(5px);animation:fairyGlow 3.2s ease-in-out infinite}';
+                    'filter:blur(5px);animation:fairyGlowIn 2.4s ease-in both,fairyGlow 3.2s ease-in-out 2.4s infinite}';
                 document.head.appendChild(peekStyle);
 
                 let peekBook = null;
