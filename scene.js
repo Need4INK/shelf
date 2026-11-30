@@ -582,8 +582,8 @@ function ghostFrame(dt){
   gHeartGlow.style.opacity=(.4+.6*cp).toFixed(2);
 }
 
-/* ---------- real sunrise & sunset (Bucharest), SunCalc-style maths ---------- */
-const LAT=44.43,LON=26.10;
+/* ---------- real sunrise & sunset (Cluj-Napoca), SunCalc-style maths ---------- */
+const LAT=46.77,LON=23.59;
 function sunTimes(date){
   const rad=Math.PI/180,dayMs=864e5,J1970=2440588,J2000=2451545,J0=.0009,e=rad*23.4397;
   const noon=new Date(date.getFullYear(),date.getMonth(),date.getDate(),12);
