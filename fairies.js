@@ -933,59 +933,7 @@
                     ctx.fillStyle = wingGrad;
                     ctx.fill();
 
-                    ctx.save();
-                    ctx.clip();
-                    ctx.strokeStyle = theme.vein;
-                    ctx.lineWidth = isUpper ? 1.15 : 0.95;
-                    ctx.lineCap = 'round';
-
-                    if (isUpper) {
-                        ctx.beginPath();
-                        ctx.moveTo(4, 0);
-                        ctx.quadraticCurveTo(length * 0.48, -length * 0.06, length * 0.86, -length * 0.05);
-                        ctx.stroke();
-
-                        ctx.beginPath();
-                        ctx.moveTo(length * 0.18, -length * 0.02);
-                        ctx.quadraticCurveTo(length * 0.42, -length * widthFactor * 0.48, length * 0.68, -length * widthFactor * 0.42);
-                        ctx.stroke();
-
-                        ctx.beginPath();
-                        ctx.moveTo(length * 0.22, length * 0.02);
-                        ctx.quadraticCurveTo(length * 0.48, length * widthFactor * 0.35, length * 0.74, length * widthFactor * 0.25);
-                        ctx.stroke();
-
-                        ctx.beginPath();
-                        ctx.moveTo(length * 0.34, -length * widthFactor * 0.22);
-                        ctx.quadraticCurveTo(length * 0.38, 0, length * 0.32, length * widthFactor * 0.22);
-                        ctx.stroke();
-
-                        ctx.beginPath();
-                        ctx.moveTo(length * 0.52, -length * widthFactor * 0.32);
-                        ctx.quadraticCurveTo(length * 0.56, -length * 0.05, length * 0.48, length * widthFactor * 0.24);
-                        ctx.stroke();
-                    } else {
-                        ctx.beginPath();
-                        ctx.moveTo(3, 0);
-                        ctx.quadraticCurveTo(length * 0.5, -length * 0.04, length * 0.82, 0);
-                        ctx.stroke();
-
-                        ctx.beginPath();
-                        ctx.moveTo(length * 0.25, 0);
-                        ctx.quadraticCurveTo(length * 0.48, -length * widthFactor * 0.4, length * 0.7, -length * widthFactor * 0.32);
-                        ctx.stroke();
-
-                        ctx.beginPath();
-                        ctx.moveTo(length * 0.28, 0);
-                        ctx.quadraticCurveTo(length * 0.5, length * widthFactor * 0.4, length * 0.72, length * widthFactor * 0.3);
-                        ctx.stroke();
-                    }
-
-                    ctx.restore();
-
-                    ctx.strokeStyle = theme.outline;
-                    ctx.lineWidth = 1.0;
-                    ctx.stroke();
+                    // No vein or outline lines on the wings
                     ctx.restore();
                 }
 
