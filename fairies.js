@@ -81,7 +81,7 @@
                 const FAIRY_THEMES = {
                     blue: {
                         name: 'Blue',
-                        words: ['we', 'need', 'more'],
+                        words: ['we', 'want', 'more'],
                         haloInner: 'rgba(130, 240, 255, 0.92)',
                         haloMid: 'rgba(56, 189, 248, 0.45)',
                         haloOuter: 'rgba(14, 165, 233, 0)',
