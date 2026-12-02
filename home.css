@@ -133,7 +133,12 @@ html.intro-on.misted,html.intro-on.misted body{background:#0e0416!important}   /
 #nook #steam{left:0;top:0;width:100%;height:100%;pointer-events:none}   /* whole card; touches handled on #nook (homefx.js) */
 
 /* night: a light that is out gently dims the Home sections below the window (candle = left, small pumpkin = right). Tab bar is outside #stage, so never dimmed. */
-.dim{position:absolute;left:0;top:440px;width:852px;height:1370px;z-index:4;pointer-events:none;opacity:0;
- -webkit-mask-image:linear-gradient(transparent,#000 70px);mask-image:linear-gradient(transparent,#000 70px)}
+#dimL,#dimR{left:0;top:440px;width:852px;height:var(--dimH,1370px);z-index:4;pointer-events:none;opacity:0;   /* ids: #stage>* would reset top */
+ -webkit-mask-image:linear-gradient(transparent,#000 70px,#000 calc(100% - 230px),rgba(0,0,0,.3));mask-image:linear-gradient(transparent,#000 70px,#000 calc(100% - 230px),rgba(0,0,0,.3))}   /* fades near the bottom bar: the book's glow lights the genre card */
+#dimSL,#dimSR{left:0;top:0;width:852px;height:520px;z-index:4;pointer-events:none;opacity:0;   /* the room in the scene, at 40%; never the sky/moon/castle/hills seen through the window */
+ -webkit-mask:url(img/frame.webp) 0 0/852px 1810px no-repeat,linear-gradient(#000 440px,transparent 510px);-webkit-mask-composite:source-in;
+ mask:url(img/frame.webp) 0 0/852px 1810px no-repeat,linear-gradient(#000 440px,transparent 510px);mask-composite:intersect}
 #dimL{background:linear-gradient(90deg,rgb(22,8,34) 0%,rgba(22,8,34,.6) 55%,rgba(22,8,34,.25) 100%)}
 #dimR{background:linear-gradient(270deg,rgb(22,8,34) 0%,rgba(22,8,34,.6) 55%,rgba(22,8,34,.25) 100%)}
+#dimSL{background:linear-gradient(90deg,rgba(22,8,34,.4) 0%,rgba(22,8,34,.24) 55%,rgba(22,8,34,.1) 100%)}
+#dimSR{background:linear-gradient(270deg,rgba(22,8,34,.4) 0%,rgba(22,8,34,.24) 55%,rgba(22,8,34,.1) 100%)}

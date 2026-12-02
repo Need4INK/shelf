@@ -26,6 +26,7 @@ function layoutCards(){
   const n=document.getElementById('nook');n.style.top=c2+'px';n.style.height=H+'px';n.style.setProperty('--bk',(143*hb/246)+'px');
   const g=document.getElementById('genres'),f=.4014,he=H+27*f;
   g.style.top=(c3-10*f)+'px';g.style.height=he+'px';
+  stage.style.setProperty('--dimH',(c3-10*f+he+20-440)+'px');   // night dimming ends just under the genre card
   const band=he-6.8-50.2,tt=(band-146.9)/2,sc=Math.min(1,(band-12)/146.9);   // centre tiles; shrink a little on small phones
   g.querySelectorAll('.gc').forEach(c=>{c.style.top=tt+'px';c.style.transform=sc<1?`scale(${sc.toFixed(3)})`:''});
 }
@@ -321,7 +322,7 @@ function drawDragon(c,d,t,dt,P){
 }
 
 /* ---------- candle ---------- */
-const DIM=.6,dimL=document.getElementById('dimL'),dimR=document.getElementById('dimR');let dimLv='',dimRv='';
+const DIM=.6,dimL=document.getElementById('dimL'),dimR=document.getElementById('dimR'),dimSL=document.getElementById('dimSL'),dimSR=document.getElementById('dimSR');let dimLv='',dimRv='';
 let lit=0,want=0,smoke=[],override=null,autoPrev=null,pkLit=0,pkWant=0,pkOverride=null;
 function drawFlame(t,dt){
   fx.clearRect(0,0,FW,FH);
@@ -768,7 +769,7 @@ function draw(){
   pkLight.style.opacity=(pkLit*(.62+.25*pulse+.13*fl)).toFixed(3);pkGlow.style.opacity=(pkLit*(.12+.38*pulse)*(.85+.15*fl)).toFixed(3);
   // night only: each light that is out gently dims its side of the cards below (written only when it changes)
   const dl=(DIM*night*(1-lit)).toFixed(3),dr=(DIM*night*(1-pkLit)).toFixed(3);
-  if(dl!==dimLv){dimLv=dl;dimL.style.opacity=dl}if(dr!==dimRv){dimRv=dr;dimR.style.opacity=dr}
+  if(dl!==dimLv){dimLv=dl;dimL.style.opacity=dimSL.style.opacity=dl}if(dr!==dimRv){dimRv=dr;dimR.style.opacity=dimSR.style.opacity=dr}
 }
 // keep the loop alive when the page is reopened, restored or woken
 function kick(){if(Date.now()-lastFrame>700){last=performance.now()/1000;fit();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame)}}
