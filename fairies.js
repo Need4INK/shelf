@@ -33,6 +33,114 @@
         (function () {
             'use strict';
 
+            // ----------------------------------------------------------------
+            // FAIRY DIALOGUE — [Blue (the Instigator), Yellow (the Enabler)]
+            // To add more: append a pair. Keep each line short (2–5 words).
+            // ----------------------------------------------------------------
+            const FAIRY_DIALOGUE = [
+                ['We need more books.', 'MUCH MUCH MORE!'],
+                ["It's on sale!", "IT'S DESTINY!"],
+                ['We should behave.', 'NEVER EVER!'],
+                ['Just one more?', 'MAKE THAT FIVE!'],
+                ['Look at that cover.', 'IT BELONGS TO US!'],
+                ['We have enough books.', "That's a silly thought."],
+                ['The budget looks nervous.', 'IGNORE THE BUDGET!'],
+                ['Our shelves look lovely.', 'NEED MORE SHELVES!'],
+                ["Don't check your wishlist.", 'TOO LATE!'],
+                ['We built a kingdom.', 'OF PAPER AND MAGIC!'],
+                ['Shall we browse?', 'UNTIL CLOSING TIME!'],
+                ['We need self-control.', 'WE NEED HARDCOVERS!'],
+                ["That one's a sequel...", 'BUY THE WHOLE SERIES!'],
+                ['A special edition?', "I'M GOING TO FAINT!"],
+                ['Sprayed edges, maybe?', "MY HEART CAN'T TAKE IT!"],
+                ['Free shipping over fifty...', 'SO WE NEED THREE!'],
+                ['The bookshop smells nice.', "LET'S MOVE IN!"],
+                ["It's practically a bargain.", "IT'S BASICALLY FREE!"],
+                ['Reading is self-care.', "DOCTOR'S ORDERS!"],
+                ['Maybe a tiny peek?', 'THE WHOLE SHOP!'],
+                ["We'll read it someday.", 'SOMEDAY IS SACRED!'],
+                ['Floors hold books, right?', 'FLOORS ARE SHELVES!'],
+                ['Do we own this one?', 'NOT YET!'],
+                ['A new release today...', 'DROP EVERYTHING!'],
+                ['Spines like company.', 'THEY NEED FRIENDS!'],
+                ["What's one more box?", 'A TREASURE CHEST!'],
+                ['The library misses us.', 'WE ARE THE LIBRARY!'],
+                ["It's raining outside.", 'BOOK WEATHER!'],
+                ["It's sunny outside.", 'ALSO BOOK WEATHER!'],
+                ['We could reread one.', 'OR BUY TEN!'],
+                ['Hide the receipt?', 'EAT THE RECEIPT!'],
+                ['The author wrote more...', 'WE NEED THEM ALL!'],
+                ['Gold foil lettering...', 'SHINY! MINE!'],
+                ['Our wishlist is growing.', 'LIKE A GARDEN!'],
+                ["Let's count our books.", "NUMBERS WON'T FIT!"],
+                ['A signed copy...?', "I'M SCREAMING!"],
+                ['The bag has room.', 'FILL IT UP!'],
+                ['Just looking, honestly.', 'LIES! LOVELY LIES!'],
+                ['This one smells old.', 'ANCIENT MAGIC!'],
+                ['It whispered our name.', 'IT KNOWS US!'],
+                ['Tiny shelf, big dreams.', 'BIGGER HOUSE!'],
+                ['That dragon looks lonely.', 'ADOPT IT NOW!'],
+                ['A witch on the cover!', "SHE'S FAMILY!"],
+                ['Moons on the spine...', 'FATED, CLEARLY!'],
+                ['Is that a box set?', 'THE HOLY GRAIL!'],
+                ["Birthday's coming up...", 'BIRTHDAY MONTH!'],
+                ['We could wait.', 'WAITING IS TORTURE!'],
+                ['Our reading pile grows.', "IT'S A MOUNTAIN NOW!"],
+                ['We should tidy shelves.', 'BY ADDING MORE!'],
+                ['Book fair this weekend.', 'CLEAR THE CALENDAR!'],
+                ['Another edition exists...', 'WE NEED BOTH!'],
+                ['One for every mood?', 'AND EVERY WEATHER!'],
+                ['The cat sat on it.', "IT'S BLESSED NOW!"],
+                ["It's an investment, really.", 'IN HAPPINESS!'],
+                ['Bookmarks need books.', "IT'S ONLY FAIR!"],
+                ['Do we need a reason?', 'NO WE DO NOT!'],
+                ['Look at those spines.', 'AAAAAAH!'],
+                ['The used bookshop is open.', 'RUN!'],
+                ['Maybe the paperback?', 'HARDCOVER OR NOTHING!'],
+                ['Smell the new pages.', "I'M FLOATING!"],
+                ['This one has maps!', 'AND MAYBE DRAGONS!'],
+                ['The shelf has a gap.', 'A TRAGEDY!'],
+                ['We deserve a treat.', 'A BOOK-SHAPED TREAT!'],
+                ['Should we read first?', 'BUY FIRST!'],
+                ['Our books look happy.', 'THEY LOVE US BACK!'],
+                ['What a lovely collection.', 'BEST IN THE WORLD!'],
+                ['Goodnight, little books.', 'SWEET DREAMS, BABIES!'],
+                ['Every book is a door.', 'OPEN THEM ALL!'],
+                ['Should we stop?', 'Stop what?'],
+                ['Ask the budget?', "It's not invited."],
+                ['Nobody needs to know.', 'OUR LITTLE SECRET!'],
+                ['That shelf looks hungry.', 'FEED IT!'],
+                ['Pretty please?', 'PRETTY PLEASE TIMES TEN!'],
+                ['Just a small one?', 'A BIG SMALL ONE!'],
+                ['Books are basically plants.', 'THEY NEED REPOTTING!'],
+                ['Is that the postman?', 'PARCEL DAY!'],
+                ['Remember that spooky one?', 'WE NEED ITS SISTERS!'],
+                ['Wouldn\'t it look nice here?', 'PERFECT! BUY IT!'],
+                ['Ooh, a little bookshop.', 'WE LIVE HERE NOW!']
+            ];
+            const RECENT_KEY = 'shelf.fairyRecent';
+            const RECENT_MAX = Math.min(20, Math.floor(FAIRY_DIALOGUE.length / 2));
+
+            // Random pair, never one of the last RECENT_MAX shown (remembered across visits)
+            function pickDialoguePair() {
+                let recent = [];
+                try { recent = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch (e) {}
+                if (!Array.isArray(recent)) recent = [];
+                const recentSet = new Set(recent);
+                const choices = [];
+                for (let i = 0; i < FAIRY_DIALOGUE.length; i++) if (!recentSet.has(i)) choices.push(i);
+                const idx = choices.length
+                    ? choices[Math.floor(Math.random() * choices.length)]
+                    : Math.floor(Math.random() * FAIRY_DIALOGUE.length);
+                recent.push(idx);
+                while (recent.length > RECENT_MAX) recent.shift();
+                try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); } catch (e) {}
+                return FAIRY_DIALOGUE[idx];
+            }
+            function lineWords(line) { return String(line).trim().split(/\s+/).filter(Boolean); }
+            // Reveal time per line: 3 words keep the original 1 s; each extra word adds a little
+            function speakDurationFor(words) { return 1.0 + Math.max(0, words.length - 3) * 0.28; }
+
             let isInitialized = false;
 
             function bootstrap() {
@@ -204,6 +312,14 @@
                     lastTrajectoryStyle: null
                 };
 
+                // Lowest point words may reach: just above the bottom bar (refreshed on resize and per line)
+                let wordFloorY = height;
+                function refreshWordFloor() {
+                    const bar = document.getElementById('tabbar');
+                    const top = bar ? bar.getBoundingClientRect().top : 0;
+                    wordFloorY = top > height * 0.5 ? top - 4 : height;
+                }
+
                 function handleResize() {
                     width = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 800);
                     height = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 600);
@@ -294,7 +410,7 @@
                     const minX = Math.min(width * 0.5, safePadX + ext.halfW);
                     const maxX = Math.max(width * 0.5, width - safePadX - ext.halfW);
                     const minY = Math.min(height * 0.5, safePadY + ext.halfH);
-                    const maxY = Math.max(height * 0.5, height - safePadY - ext.halfH);
+                    const maxY = Math.max(height * 0.5, Math.min(height - safePadY, wordFloorY) - ext.halfH);
 
                     return {
                         x: Math.min(Math.max(candX, minX), maxX),
@@ -340,30 +456,43 @@
                     return chosen;
                 }
 
-                function beginNaturalSpeechSession(fairy, startTimeSec, holdUntilSec) {
-                    const words = fairy.theme.words;
+                function beginNaturalSpeechSession(fairy, startTimeSec, holdUntilSec, lineWordList, speakDurSec) {
+                    const words = lineWordList && lineWordList.length ? lineWordList : fairy.theme.words;
+                    const speakDur = speakDurSec || CONFIG.phraseSpeakDurationSec;
                     const scale = fairy.scale;
-                    const fontSize = Math.round(CONFIG.baseFontSizePx * scale);
+                    let fontSize = Math.round(CONFIG.baseFontSizePx * scale);
                     const strokeWidth = Math.max(4.0, CONFIG.wordStrokeWidthBase * scale);
                     const baseGap = Math.round(16 * scale);
-                    const trajectoryStyle = selectSpeechTrajectoryStyle(fairy);
-
-                    ctx.save();
-                    ctx.font = `700 ${fontSize}px "Patrick Hand", "Comic Sans MS", cursive, sans-serif`;
-                    const wordMetrics = words.map(function (text) {
-                        const m = ctx.measureText(text);
-                        const measuredAscent = m.actualBoundingBoxAscent || fontSize * 0.72;
-                        const measuredDescent = m.actualBoundingBoxDescent || fontSize * 0.28;
-                        return {
-                            text: text,
-                            width: Math.max(m.width, fontSize * 0.9),
-                            height: Math.max(measuredAscent + measuredDescent, fontSize * 1.15)
-                        };
-                    });
-                    ctx.restore();
-
+                    // Longer lines stay on the gentle arc so they read as one line
+                    const trajectoryStyle = words.length > 3 ? 'arc' : selectSpeechTrajectoryStyle(fairy);
+                    refreshWordFloor();
                     const safePadX = Math.max(CONFIG.safeMarginXMin, Math.round(24 * scale));
                     const maxAllowedSpan = Math.max(120, width - safePadX * 2 - strokeWidth);
+
+                    function measureWords() {
+                        ctx.save();
+                        ctx.font = `700 ${fontSize}px "Patrick Hand", "Comic Sans MS", cursive, sans-serif`;
+                        const list = words.map(function (text) {
+                            const m = ctx.measureText(text);
+                            const measuredAscent = m.actualBoundingBoxAscent || fontSize * 0.72;
+                            const measuredDescent = m.actualBoundingBoxDescent || fontSize * 0.28;
+                            return {
+                                text: text,
+                                width: Math.max(m.width, fontSize * 0.9),
+                                height: Math.max(measuredAscent + measuredDescent, fontSize * 1.15)
+                            };
+                        });
+                        ctx.restore();
+                        return list;
+                    }
+                    let wordMetrics = measureWords();
+                    // A long line on a narrow screen: shrink the text just enough to fit (never below 80%)
+                    let tightSpan = 0;
+                    wordMetrics.forEach(function (wm, i) { tightSpan += wm.width + (i ? 6 * scale : 0); });
+                    if (tightSpan > maxAllowedSpan) {
+                        fontSize = Math.max(Math.round(fontSize * 0.8), Math.floor(fontSize * maxAllowedSpan / tightSpan));
+                        wordMetrics = measureWords();
+                    }
 
                     let rawSpan = 0;
                     for (let i = 0; i < wordMetrics.length; i++) {
@@ -411,7 +540,7 @@
                         glideBiasY = archAmp;
                     }
 
-                    const revealOffsets = [0.0, 1.0 / 3.0, 2.0 / 3.0];
+                    const revealOffsets = wordMetrics.map(function (wm, i) { return speakDur * i / wordMetrics.length; });
                     const phraseRecord = {
                         fairyId: fairy.id,
                         trajectoryStyle: trajectoryStyle,
@@ -452,7 +581,7 @@
 
                     fairy.speechSession = {
                         startSec: startTimeSec,
-                        durationSec: CONFIG.phraseSpeakDurationSec,
+                        durationSec: speakDur,
                         trajectoryStyle: trajectoryStyle,
                         glideBiasX: glideBiasX,
                         glideBiasY: glideBiasY,
@@ -499,7 +628,7 @@
                     const rawWakeY = owner.y + phrase.wakeSignY * CONFIG.wakeOffsetYBase * scale;
                     const halfOuterH = w.height * 0.5 + strokeHalf;
                     const minAllowedY = safePadY + halfOuterH;
-                    const maxAllowedY = Math.max(minAllowedY, height - safePadY - halfOuterH);
+                    const maxAllowedY = Math.max(minAllowedY, Math.min(height - safePadY, wordFloorY) - halfOuterH);
 
                     let targetY;
                     if (wordIndex === 0) {
@@ -523,10 +652,11 @@
                             const clampedDeltaY = Math.min(Math.max(blendedY - prev.baseY, minStepY), maxStepY);
                             targetY = prev.baseY + clampedDeltaY;
                         } else {
-                            const arcFactor = wordIndex === 1 ? 0.65 : -0.35;
+                            const arcFactor = wordIndex % 2 === 1 ? 0.65 : -0.35;
                             const desiredArcY = prev.baseY + phrase.archAmp * arcFactor;
-                            const blendedY = desiredArcY * 0.65 + rawWakeY * 0.35;
-                            const maxVerticalStep = 20 * scale;
+                            const longLine = phrase.words.length > 3;
+                            const blendedY = longLine ? desiredArcY * 0.85 + rawWakeY * 0.15 : desiredArcY * 0.65 + rawWakeY * 0.35;
+                            const maxVerticalStep = (longLine ? 8 : 20) * scale;
                             targetY = Math.min(Math.max(blendedY, prev.baseY - maxVerticalStep), prev.baseY + maxVerticalStep);
                         }
                         targetY = Math.min(Math.max(targetY, minAllowedY), maxAllowedY);
@@ -866,17 +996,25 @@
                         if (movingOrTurningRightward || fallbackReached) {
                             dialogueState.waitingSinceSec = null;
 
-                            const yellowStartSec = nowSec + CONFIG.phraseSpeakDurationSec;
+                            const pair = pickDialoguePair();
+                            const blueWords = lineWords(pair[0]);
+                            const yellowWords = lineWords(pair[1]);
+                            const blueDur = speakDurationFor(blueWords);
+                            const yellowDur = speakDurationFor(yellowWords);
+                            const extraWords = Math.max(0, blueWords.length + yellowWords.length - 6);
+                            const yellowStartSec = nowSec + blueDur;
                             const holdUntilSec =
-                                nowSec + CONFIG.phraseSpeakDurationSec * 2 + CONFIG.sentenceHoldDurationSec;
+                                yellowStartSec + yellowDur + CONFIG.sentenceHoldDurationSec + extraWords * 0.25;
 
-                            beginNaturalSpeechSession(blueFairy, nowSec, holdUntilSec);
+                            beginNaturalSpeechSession(blueFairy, nowSec, holdUntilSec, blueWords, blueDur);
                             dialogueState.pendingYellowAtSec = yellowStartSec;
                             dialogueState.pendingHoldUntilSec = holdUntilSec;
+                            dialogueState.pendingYellowWords = yellowWords;
+                            dialogueState.pendingYellowDur = yellowDur;
                             dialogueState.yellowTriggered = false;
 
                             const puffEndSec =
-                                holdUntilSec + CONFIG.wordPuffStaggerSec * 2 + CONFIG.wordPuffFadeSec;
+                                holdUntilSec + CONFIG.wordPuffStaggerSec * (Math.max(blueWords.length, yellowWords.length) - 1) + CONFIG.wordPuffFadeSec;
                             dialogueState.nextCycleAtSec =
                                 puffEndSec +
                                 CONFIG.dialogueMinDelaySec +
@@ -894,7 +1032,8 @@
                             dialogueState.pendingHoldUntilSec ||
                             nowSec + CONFIG.phraseSpeakDurationSec + CONFIG.sentenceHoldDurationSec;
                         dialogueState.pendingYellowAtSec = null;
-                        beginNaturalSpeechSession(yellowFairy, nowSec, holdUntil);
+                        beginNaturalSpeechSession(yellowFairy, nowSec, holdUntil,
+                            dialogueState.pendingYellowWords, dialogueState.pendingYellowDur);
                     }
                 }
 
