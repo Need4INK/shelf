@@ -78,6 +78,66 @@ function pal(h){
 /* ---------- static scene data ---------- */
 const stars=[];for(let i=0;i<150;i++)stars.push({x:rnd()*W,y:rnd()*330,r:rnd()*1.3+.3,p:rnd()*6.3,s:.6+rnd()*2,g:rnd()<.12});
 const clouds=[];for(let i=0;i<6;i++){const c={x:rnd()*1100-120,y:40+rnd()*140,v:3+rnd()*5,p:[]};const n=4+(rnd()*4|0);for(let j=0;j<n;j++)c.p.push([j*22-n*11+rnd()*10,rnd()*12-6,18+rnd()*20]);clouds.push(c)}
+/* ---------- weather (forecast from weather.js; drawn here on the same sky canvas, same loop) ---------- */
+// wxV = what is shown now: [cloud cover, gloom, rain, snow, fog, storm] 0..1, eased toward the forecast (wxT)
+const wxV=[.3,0,0,0,0,0],wxT=[.3,0,0,0,0,0],wxPW=[0,1,2,3,4,5,6].map(()=>[0,0,0]),wxFogC=[0,0,0],wxCloudC=[0,0,0];
+const wxReduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// more clouds for grey days: the six above stay as they are; these only fade in as the cover grows
+seed=57;for(let i=0;i<10;i++){const c={x:rnd()*1100-120,y:15+rnd()*170,v:2.5+rnd()*4,p:[]};const n=5+(rnd()*4|0);for(let j=0;j<n;j++)c.p.push([j*26-n*13+rnd()*12,rnd()*14-7,24+rnd()*22]);clouds.push(c)}
+// one soft puff, made once (the clouds used to build a new gradient for every puff, every frame)
+const wxPuff=document.createElement('canvas');wxPuff.width=wxPuff.height=64;
+{const q=wxPuff.getContext('2d'),g=q.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'#fff');g.addColorStop(1,'rgba(255,255,255,0)');q.fillStyle=g;q.fillRect(0,0,64,64)}
+// coloured copies of the puff (one for clouds, one for fog), redrawn only when their colour changes
+function wxTinted(){const cv=document.createElement('canvas');cv.width=cv.height=64;return {cv,q:cv.getContext('2d'),key:''}}
+const wxCloudP=wxTinted(),wxFogP=wxTinted();
+function wxTint(sp,col){const k=rgb(col);if(k===sp.key)return sp.cv;sp.key=k;const q=sp.q;
+  q.globalCompositeOperation='copy';q.drawImage(wxPuff,0,0);q.globalCompositeOperation='source-in';q.fillStyle=k;q.fillRect(0,0,64,64);q.globalCompositeOperation='source-over';return sp.cv}
+// fog banks: long, flat, slowly drifting (b = behind the castle, else in front)
+seed=63;const wxFog=[];for(let i=0;i<9;i++)wxFog.push({x:rnd()*W,y:i<5?175+rnd()*70:200+rnd()*80,w:260+rnd()*260,h:34+rnd()*30,v:(4+rnd()*6)*(i%2?1:-1),b:i<5});
+// rain and snow: fixed pools, only part of them used for lighter weather
+const wxDrops=[],wxFlakes=[];
+for(let i=0;i<110;i++)wxDrops.push({x:Math.random()*(W+80),y:Math.random()*360-20,z:.4+Math.random()*.6});
+for(let i=0;i<80;i++)wxFlakes.push({x:Math.random()*W,y:Math.random()*360-20,z:.35+Math.random()*.65,p:Math.random()*6.3});
+let wxBolt=-1,wxNextBolt=6;
+// weather greys and darkens the scene colours (sky, mountains, castle, hills, haze); the moon keeps the real ones
+function wxPal(P,day,night){
+  const g=wxV[1],fg=wxV[4],sn=wxV[3],ds=Math.min(1,g*.9+sn*.25),dk=1-g*(.2+.12*day);
+  for(let j=0;j<3;j++)wxFogC[j]=mix(mix([200,204,214],[54,48,76],night),P[6],.3)[j];
+  for(let j=0;j<7;j++){const c=P[j],o=wxPW[j],L=.3*c[0]+.59*c[1]+.11*c[2];
+    o[0]=(c[0]+(L*.95-c[0])*ds)*dk;o[1]=(c[1]+(L*.98-c[1])*ds)*dk;o[2]=(c[2]+(L*1.07-c[2])*ds)*dk;
+    if(fg>0&&(j===1||j===2||j===6)){const f=fg*(j===1?.3:.55);for(let k=0;k<3;k++)o[k]+=(wxFogC[k]-o[k])*f}}
+  return wxPW;
+}
+function wxFogBanks(c,back,t,dt){
+  const a=wxV[4]*(back?.48:.4);if(a<.01)return;
+  const sp=wxTint(wxFogP,wxFogC);c.globalAlpha=a;
+  for(const f of wxFog){if(f.b!==back)continue;f.x+=f.v*dt*(wxReduce?.3:1);if(f.x>W+f.w/2)f.x=-f.w/2;if(f.x<-f.w/2)f.x=W+f.w/2;
+    c.drawImage(sp,f.x-f.w/2,f.y-f.h/2+Math.sin(t*.2+f.w)*3,f.w,f.h)}
+  c.globalAlpha=1;
+}
+function wxFall(c,dt,night){
+  const sp=wxReduce?.35:1;
+  const nr=Math.round(wxDrops.length*wxV[2]);
+  if(nr>0){c.beginPath();
+    for(let i=0;i<nr;i++){const d=wxDrops[i];d.y+=(480+320*d.z)*dt*sp;d.x-=(80+50*d.z)*dt*sp;
+      if(d.y>340){d.y-=370;d.x=Math.random()*(W+80)}if(d.x<-20)d.x+=W+80;
+      const L=8+10*d.z;c.moveTo(d.x,d.y);c.lineTo(d.x+L*.17,d.y-L)}
+    c.strokeStyle=rgb(mix([225,232,245],[160,156,205],night),.3+.2*wxV[2]);c.lineWidth=1;c.lineCap='round';c.stroke()}
+  const ns=Math.round(wxFlakes.length*wxV[3]);
+  if(ns>0){c.beginPath();
+    for(let i=0;i<ns;i++){const f=wxFlakes[i];f.y+=(16+22*f.z)*dt*sp;f.x+=(Math.sin(f.y*.03+f.p)*10*f.z-4)*dt*sp;
+      if(f.y>338){f.y=-8;f.x=Math.random()*W}if(f.x<-5)f.x+=W+10;
+      const r=.8+1.5*f.z;c.moveTo(f.x+r,f.y);c.arc(f.x,f.y,r,0,7)}
+    c.fillStyle=rgb(mix([255,255,255],[226,220,250],night),.85-.15*night);c.fill()}
+}
+// storms: now and then a soft, quick double flash in the clouds (never with reduced motion)
+function wxLightning(c,t,dt){
+  if(wxV[5]<.5||wxReduce){wxBolt=-1;return}
+  if(wxBolt<0){if(t>wxNextBolt){wxBolt=0;wxNextBolt=t+7+Math.random()*10}return}
+  wxBolt+=dt;const u=wxBolt,k=u<.07?1:u<.15?.25:u<.22?.75:u<.6?.75*(1-(u-.22)/.38):0;
+  if(u>.6){wxBolt=-1;return}
+  c.fillStyle=`rgba(226,222,255,${(.26*k*wxV[5]).toFixed(3)})`;c.fillRect(0,-SKYX,W,H+SKYX);
+}
 const ridge=(y0,amp,step,seedv)=>{seed=seedv;const p=[];for(let x=-20;x<=W+20;x+=step)p.push([x,y0-rnd()*amp]);return p};
 const far=ridge(250,80,46,31);
 // near hills: low in the middle so the castle stays clear, rising toward the right edge
@@ -609,9 +669,12 @@ window.__sun=()=>[RISE,SET];
 
 /* ---------- clock ---------- */
 let mode='live',demoH=17.5,last=performance.now()/1000;
-function setMode(m){const was=mode;mode=m;scrubbing=false;if(m==='demo'&&was!=='demo'){const d=new Date();demoH=d.getHours()+d.getMinutes()/60}}
+function setMode(m){const was=mode;mode=m;scrubbing=false;if(m==='demo'&&was!=='demo'){const d=new Date();demoH=d.getHours()+d.getMinutes()/60;simMs=d.getTime()}}
+// the scene's own moment (ms): real time, or running on with the wand's fast day — it picks the forecast hour
+let simMs=Date.now();
 let scrubbing=false;
-window.__preview=(h,freeze=true)=>{mode='demo';demoH=h;scrubbing=freeze}; // for screenshots only
+window.__preview=(h,freeze=true)=>{mode='demo';demoH=h;scrubbing=freeze;const d=new Date();d.setHours(h|0,Math.round(h%1*60),0,0);simMs=d.getTime()}; // for screenshots only
+window.__weather=v=>{if(v)for(let k=0;k<6;k++)wxV[k]=wxT[k]=v[k];return wxV.slice()};   // tests: force a look (until the forecast moves on)
 const DEMO_SPEED=24/60; // a full day in 1 minute
 
 let lastFrame=0,raf=0,lastSkyTop='';
@@ -623,14 +686,17 @@ function frame(){
 function draw(){
   const t=performance.now()/1000,dt=Math.max(0,Math.min(.1,t-last));last=t;
   let h;
-  if(mode==='live'){const d=new Date();h=d.getHours()+d.getMinutes()/60+d.getSeconds()/3600}
-  else{const run=!scrubbing;if(run)demoH=(demoH+dt*DEMO_SPEED)%24;h=demoH;
+  if(mode==='live'){const d=new Date();h=d.getHours()+d.getMinutes()/60+d.getSeconds()/3600;simMs=d.getTime()}
+  else{const run=!scrubbing;if(run){demoH=(demoH+dt*DEMO_SPEED)%24;simMs+=dt*DEMO_SPEED*3600e3}h=demoH;
     if(wandCycle&&run){cycleLeft-=dt*DEMO_SPEED;if(cycleLeft<=0){wandCycle=false;setMode('live')}}}
   wandFrame(dt);
   const vh=toScene(h);
-  const P=pal(vh),skyTop=rgb(P[0]);if(skyTop!==lastSkyTop){lastSkyTop=skyTop;document.documentElement.style.setProperty('--skyTop',skyTop)}
   const alt=Math.sin(2*Math.PI*(vh-6.5)/24); // sun altitude, -1..1
   const day=ss(-.05,.15,alt),night=1-ss(-.2,.02,alt),warm=1-ss(.08,.45,Math.abs(alt));lastNight=night;lastAlt=alt;
+  // weather: the forecast at the scene's moment, eased so changes are never sudden
+  if(typeof Weather!=='undefined')Weather.at(simMs,wxT);
+  {const e=Math.min(1,dt/1.2);for(let k=0;k<6;k++)wxV[k]+=(wxT[k]-wxV[k])*e}
+  const P0=pal(vh),P=wxPal(P0,day,night),skyTop=rgb(P[0]);if(skyTop!==lastSkyTop){lastSkyTop=skyTop;document.documentElement.style.setProperty('--skyTop',skyTop)}
   const c=sx;
   // sky
   let g=c.createLinearGradient(0,0,0,330);g.addColorStop(0,rgb(P[0]));g.addColorStop(1,rgb(P[1]));c.fillStyle=g;c.fillRect(0,-SKYX,W,H+SKYX);
@@ -642,14 +708,24 @@ function draw(){
   // sun & moon on an arc; x 200→880, peak above the castle
   const sp=(vh-6.5)/12,mp=((vh+5.5)%24)/12;
   if(sp>-.1&&sp<1.1)drawSun(c,200+680*sp,320-248*Math.sin(Math.PI*clamp(sp,-.1,1.1)),ss(-.08,.02,alt),warm,t);
-  if(mp>-.1&&mp<1.1)drawMoon(c,200+680*mp,320-234*Math.sin(Math.PI*clamp(mp,-.1,1.1)),ss(-.02,.12,-alt)*.98+.02*0,P);
+  if(mp>-.1&&mp<1.1)drawMoon(c,200+680*mp,320-234*Math.sin(Math.PI*clamp(mp,-.1,1.1)),ss(-.02,.12,-alt)*.98+.02*0,P0);
   // clouds
-  const cc=mix(mix([255,255,255],[255,180,170],warm),[90,60,130],night);
-  for(const cl of clouds){cl.x+=cl.v*dt;if(cl.x>W+160)cl.x=-160;
-    for(const [dx,dy,r] of cl.p){const gg=c.createRadialGradient(cl.x+dx,cl.y+dy,0,cl.x+dx,cl.y+dy,r);gg.addColorStop(0,rgb(cc,.5-.3*night));gg.addColorStop(1,rgb(cc,0));c.fillStyle=gg;c.beginPath();c.arc(cl.x+dx,cl.y+dy,r,0,7);c.fill()}}
+  // (weather: grey days turn them grey and bring in more; the first six are the scene's own clouds)
+  const A=wxV[0],cc=mix(mix(mix([255,255,255],[255,180,170],warm),[90,60,130],night),mix(mix([172,176,190],[54,48,76],night),mix([104,104,120],[34,30,52],night),wxV[5]),Math.min(1,wxV[1]*1.3));
+  const ca=Math.min(1,(.5-.3*night)*(1+.6*ss(.5,1,A)));
+  const cp=wxTint(wxCloudP,cc);
+  for(let i=0;i<clouds.length;i++){const cl=clouds[i];cl.x+=cl.v*dt*(1+.8*wxV[5]);if(cl.x>W+160)cl.x=-160;
+    const f=i<6?.6+.4*Math.min(1,A/.3):clamp((A-.32-(i-6)*.06)/.15);if(f<=0)continue;
+    c.globalAlpha=ca*f;for(const [dx,dy,r] of cl.p)c.drawImage(cp,cl.x+dx-r,cl.y+dy-r,2*r,2*r)}
+  c.globalAlpha=1;
+  // a full cloud deck: veils the sun, moon and stars (they keep moving underneath)
+  const deck=ss(.55,1,A)*(.6+.3*wxV[1]);
+  if(deck>.01){g=c.createLinearGradient(0,-SKYX,0,320);g.addColorStop(0,rgb(cc,deck));g.addColorStop(1,rgb(cc,deck*.45));c.fillStyle=g;c.fillRect(0,-SKYX,W,330+SKYX)}
+  wxLightning(c,t,dt);
   // far mountains + haze
   smoothRidge(c,far,H);c.fillStyle=rgb(P[2]);c.fill();
   g=c.createLinearGradient(0,170,0,330);g.addColorStop(0,rgb(P[6],0));g.addColorStop(1,rgb(P[6],.45));c.fillStyle=g;c.fillRect(0,170,W,H);
+  wxFogBanks(c,true,t,dt);
   // flyers (behind castle for depth)
   if(t>nextSpawn&&fly.length<9)spawn(night,day,t);
   for(const f of fly){f.x+=f.v*dt}
@@ -659,6 +735,8 @@ function draw(){
   // castle and hills
   if(ready(cShape))drawCastleImg(c,P,day,night,warm,t);else drawCastle(c,P,day*(.5+.5*warm)+.15,night,t);
   drawHills(c,P,t,day);
+  if(wxV[4]>.01){g=c.createLinearGradient(0,60,0,290);g.addColorStop(0,rgb(wxFogC,.1*wxV[4]));g.addColorStop(1,rgb(wxFogC,.5*wxV[4]));c.fillStyle=g;c.fillRect(0,60,W,H-60)}   // mist in front of the castle too
+  wxFogBanks(c,false,t,dt);wxFall(c,dt,night);
   // candle
   const auto=alt<.06?1:0;
   if(auto!==autoPrev){override=null;pkOverride=null;autoPrev=auto} // a manual choice lasts until the next sunset or sunrise
