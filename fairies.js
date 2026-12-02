@@ -300,6 +300,8 @@
 
                 let clockSec = 0;
                 let lastFrameMs = performance.now();
+                let moteBoxesValid = false; // F6: last frame was idle, mote boxes are current
+                let loopRunning = false;    // F6: rAF loop is scheduled
                 let delayedPuffTimerId = null;
                 let respawnTimerId = null;
 
@@ -328,6 +330,7 @@
                     canvas.width = width * dpr;
                     canvas.height = height * dpr;
                     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                    moteBoxesValid = false;
 
                     const newScale = Math.min(width, height) < 600 ? 0.8 : 1.0;
                     fairies.forEach(function (f) {
@@ -1040,17 +1043,38 @@
                 // --------------------------------------------------------------------
                 // 7. RENDERING PIPELINE (TWILIGHT FOREST, FAIRY ANATOMY, PARTICLES & WORDS)
                 // --------------------------------------------------------------------
+                // F6: true when only the ambient motes are on the canvas
+                // (no fairy, sparkle, puff or word), so a frame only needs
+                // to repaint the small spots the motes occupy.
+                function sceneIsIdle() {
+                    return !blueFairy.visible && !yellowFairy.visible &&
+                        dustParticles.length === 0 && puffClouds.length === 0 &&
+                        activePhrases.length === 0;
+                }
+
                 function drawBackground(nowMs) {
                     // Transparent: the Library's own background shows through
-                    ctx.clearRect(0, 0, width, height);
+                    const idle = sceneIsIdle();
+                    if (idle && moteBoxesValid) {
+                        // Wipe only where each mote was drawn last frame
+                        ambientMotes.forEach(function (m) {
+                            if (m.bw) ctx.clearRect(m.bx, m.by, m.bw, m.bw);
+                        });
+                    } else {
+                        ctx.clearRect(0, 0, width, height);
+                    }
+                    moteBoxesValid = idle;
 
                     fairies.forEach(function (f) {
                         if (!f.visible) return;
-                        const ambientGlow = ctx.createRadialGradient(f.x, f.y, 10, f.x, f.y, 230 * f.scale);
+                        // F7: the glow is fully transparent beyond its radius,
+                        // so fill only its bounding box (same pixels on screen)
+                        const R = 230 * f.scale;
+                        const ambientGlow = ctx.createRadialGradient(f.x, f.y, 10, f.x, f.y, R);
                         ambientGlow.addColorStop(0, f.theme.haloMid);
                         ambientGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
                         ctx.fillStyle = ambientGlow;
-                        ctx.fillRect(0, 0, width, height);
+                        ctx.fillRect(f.x - R, f.y - R, R * 2, R * 2);
                     });
 
                     ambientMotes.forEach(function (m) {
@@ -1065,6 +1089,10 @@
                         ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
                         ctx.fillStyle = `rgba(186, 230, 253, ${m.alpha * twinkle})`;
                         ctx.fill();
+                        // Remember a whole-pixel box (with margin) for the idle wipe
+                        m.bx = Math.floor(m.x - m.r - 2);
+                        m.by = Math.floor(m.y - m.r - 2);
+                        m.bw = Math.ceil(m.r * 2 + 4) + 1;
                     });
                 }
 
@@ -1495,11 +1523,20 @@
                         // Keep animation loop resilient across frames
                     }
 
+                    // F6: stop completely while the app is off screen
+                    if (document.hidden) { loopRunning = false; return; }
                     requestAnimationFrame(animate);
                 }
 
-                lastFrameMs = performance.now();
-                requestAnimationFrame(animate);
+                function startLoop() {
+                    if (loopRunning || document.hidden) return;
+                    loopRunning = true;
+                    lastFrameMs = performance.now();
+                    requestAnimationFrame(animate);
+                }
+
+                document.addEventListener('visibilitychange', startLoop);
+                startLoop();
             }
 
             // Immediate + lifecycle-safe initialization
