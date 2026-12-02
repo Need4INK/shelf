@@ -7,7 +7,34 @@
 const CACHE = 'shelf-v3';
 const ASSET = /\.(png|jpe?g|webp|gif|svg|woff2?)$/i;
 
-self.addEventListener('install', () => self.skipWaiting());
+// First open: save every file the app needs (pages, code, fonts, pictures) right away, so every screen opens
+// instantly and works offline from the start. Only files not saved yet are fetched (updates are left to
+// refreshArt/dropCode), and one failed download never blocks the rest.
+const FILES = [
+  './', 'index.html', 'library.html', 'search.html', 'add.html', 'book.html', 'backup.html',
+  'book-frame.css', 'home.css',
+  'bookmagic.js', 'book-frame.js', 'cover-photo.js', 'fairies.js', 'home.js', 'homefx.js', 'intro.js',
+  'nudge.js', 'safety.js', 'scene.js', 'store.js', 'undo.js', 'weather.js', 'zip.js',
+  'intro.txt', 'quotes.json',
+  ...['EBGaramond-400', 'EBGaramond-400i', 'EBGaramond-500', 'EBGaramond-600', 'EBGaramond-700',
+      'IMFellEnglish', 'IMFellEnglishItalic', 'IMFellEnglishSC', 'PatrickHand'].map(f => 'fonts/' + f + '.woff2'),
+  ...['bar_bg.webp', 'bar_book.webp', 'book.png', 'book_ds.png', 'book_gold.png', 'book_shade.png', 'canopy.webp',
+      'card_frame.webp', 'castle_day.webp', 'castle_lights_a.png', 'castle_lights_b.png', 'castle_shape.png', 'cat.png',
+      'cover_blank.webp', 'frame.webp', 'genre_classic.webp', 'genre_fantasy.webp', 'genre_other.webp',
+      'genre_romance.webp', 'genre_wiccan.webp', 'genres_bg.webp', 'ghost_body.png', 'ghost_heart.png',
+      'ghost_heart_glow.png', 'hat.webp', 'ic_add.webp', 'ic_genres.webp', 'ic_latest.webp', 'ic_library.webp',
+      'ic_search.webp', 'ic_wish.webp', 'icon.png', 'nook_bg.webp', 'nook_fg.webp', 'panel.jpg', 'pumpkin_glow.png',
+      'pumpkin_icon.png', 'pumpkin_light.png', 'reading_bg.webp', 'reading_pk.webp', 'shelf_plank.webp',
+      'tabbar.webp', 'tabbar_add.webp', 'tabbar_back.webp', 'wood_dark.webp'].map(f => 'img/' + f)
+];
+self.addEventListener('install', e => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(async f => {
+    const u = new URL(f, location.href), key = u.origin + u.pathname;
+    if (await c.match(key)) return;
+    try { const res = await fetch(u.href, { cache: 'no-cache' }); if (res.ok) await c.put(key, res); } catch (err) {}
+  }))));
+});
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim())
