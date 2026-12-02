@@ -5,7 +5,7 @@ const stage=document.getElementById('stage'),sky=document.getElementById('sky'),
 const pkLight=document.getElementById('pkLight'),pkGlow=document.getElementById('pkGlow');
 const glow=document.getElementById('glow');
 const sx=sky.getContext('2d'),fx=fl.getContext('2d');
-let S=1,SKYX=0;
+let S=1,SKYX=0,skyD=1,skyGen=0;   // skyGen: bumped on every re-fit so the cached backdrop layers are redrawn at the new size
 // the stage starts below the iPhone's notch / Dynamic Island; the sky colour fills the strip above it
 const probe=document.createElement('div');probe.style.cssText='position:fixed;top:0;height:env(safe-area-inset-top,0px);width:0;visibility:hidden';document.body.appendChild(probe);
 
@@ -36,7 +36,7 @@ function fit(){
   const d=Math.min(devicePixelRatio||1,3)*S;
   const ext=Math.max(0,(probe.offsetHeight||0)/S);SKYX=ext;
   sky.style.top=(-ext)+'px';sky.style.height=(H+ext)+'px';
-  sky.width=Math.round(W*d);sky.height=Math.round((H+ext)*d);sx.setTransform(d,0,0,d,0,ext*d);
+  skyD=d;skyGen++;sky.width=Math.round(W*d);sky.height=Math.round((H+ext)*d);sx.setTransform(d,0,0,d,0,ext*d);
   fl.width=Math.round(FW*d);fl.height=Math.round(FH*d);fx.setTransform(d,0,0,d,0,0);
   if(window.__fxResize)window.__fxResize(d);if(window.__tcResize)window.__tcResize(d);
   layoutCards();
@@ -161,16 +161,20 @@ const PICS=[];const img=src=>{const i=new Image();i.src=src;PICS.push(i);return 
 const cShape=img('img/castle_shape.png'),cDay=img('img/castle_day.webp'),cLa=img('img/castle_lights_a.png'),cLb=img('img/castle_lights_b.png');
 const ready=i=>i.complete&&i.naturalWidth>0;
 const oc=document.createElement('canvas');oc.width=CW*2;oc.height=CH*2;const o=oc.getContext('2d');
+let ocKey='';   // the tinted castle is rebuilt only when its colours change
 function drawCastleImg(c,P,day,night,warm,t){
-  const w=oc.width,h=oc.height;
+  const w=oc.width,h=oc.height,da=Math.round(day*255)/255,dOk=ready(cDay);
+  const k=rgb(P[4])+rgb(P[5],.38*warm*da)+rgb(P[6])+da+dOk;
+  if(k!==ocKey){ocKey=k;
   o.globalAlpha=1;o.globalCompositeOperation='source-over';o.clearRect(0,0,w,h);
   o.drawImage(cShape,0,0,w,h);o.globalCompositeOperation='source-in';o.fillStyle=rgb(P[4]);o.fillRect(0,0,w,h); // night silhouette in scene colour
   o.globalCompositeOperation='source-over';
-  if(day>0&&ready(cDay)){o.globalAlpha=day;o.drawImage(cDay,0,0,w,h);o.globalAlpha=1}
+  if(da>0&&dOk){o.globalAlpha=da;o.drawImage(cDay,0,0,w,h);o.globalAlpha=1}
   o.globalCompositeOperation='source-atop';
-  if(day>0){o.fillStyle=rgb(P[5],.38*warm*day);o.fillRect(0,0,w,h)} // golden-hour warmth
+  if(da>0){o.fillStyle=rgb(P[5],.38*warm*da);o.fillRect(0,0,w,h)} // golden-hour warmth
   o.fillStyle=rgb(P[6],.16);o.fillRect(0,0,w,h);                      // a touch of distance haze
   o.globalCompositeOperation='source-over';
+  }
   c.drawImage(oc,CX,CY,CW,CH);
   if(night>.01){
     c.globalAlpha=night*clamp(.78+.22*noise(t*2.1));if(ready(cLa))c.drawImage(cLa,CX,CY,CW,CH);
@@ -178,6 +182,19 @@ function drawCastleImg(c,P,day,night,warm,t){
     c.globalAlpha=1;
   }
 }
+/* ---------- cached backdrop layers ----------
+   Drawn at the sky canvas's own pixel size and copied 1:1, so they look exactly the same as drawing live.
+   Redrawn only when their colours change (or after a re-fit); otherwise each frame is just one copy. */
+function layer(top){return{top,cv:document.createElement('canvas'),ctx:null,key:'',gen:-1,row:0}}
+function useLayer(c,L,key,paint){
+  if(L.gen!==skyGen){L.gen=skyGen;L.key='';
+    const row=Math.max(0,Math.floor((L.top+SKYX)*skyD));L.row=row;   // only the rows the layer can cover
+    L.cv.width=sky.width;L.cv.height=Math.max(1,sky.height-row);
+    L.ctx=L.cv.getContext('2d');L.ctx.setTransform(skyD,0,0,skyD,0,SKYX*skyD-row)}
+  if(key!==L.key){L.key=key;const x=L.ctx;x.save();x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,L.cv.width,L.cv.height);x.restore();paint(x)}
+  c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(L.cv,0,L.row);c.restore();
+}
+const skyL=layer(-1e9),farL=layer(Math.min(170,...far.map(p=>p[1]))-2),hillL=layer(Math.min(...mid.map(p=>p[1]))-2),shadeL=layer(Math.min(...mid.map(p=>p[1]))-16);
 /* ---------- drawing ---------- */
 function smoothRidge(c,pts,base){c.beginPath();c.moveTo(pts[0][0],base);c.lineTo(pts[0][0],pts[0][1]);
   for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];c.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2)}
@@ -263,17 +280,17 @@ function drawSun(c,x,y,a,warm,t){
   c.restore();
 }
 function drawHills(c,P,t,day){
-  c.beginPath();c.moveTo(-20,H);for(let x=-20;x<=W+20;x+=6)c.lineTo(x,ridgeY(x));c.lineTo(W+20,H);c.closePath();
-  const g=c.createLinearGradient(0,255,0,330);g.addColorStop(0,rgb(mix(P[3],[190,255,140],.22*day+.05)));g.addColorStop(.3,rgb(P[3]));g.addColorStop(1,rgb(mix(P[3],[8,4,16],.92)));
-  c.fillStyle=g;c.fill();
+  const g0=rgb(mix(P[3],[190,255,140],.22*day+.05)),g1=rgb(P[3]),g2=rgb(mix(P[3],[8,4,16],.92));
+  useLayer(c,hillL,g0+g1+g2,x=>{x.beginPath();x.moveTo(-20,H);for(let i=-20;i<=W+20;i+=6)x.lineTo(i,ridgeY(i));x.lineTo(W+20,H);x.closePath();
+    const q=x.createLinearGradient(0,255,0,330);q.addColorStop(0,g0);q.addColorStop(.3,g1);q.addColorStop(1,g2);x.fillStyle=q;x.fill()});
   const dk=rgb(mix(P[3],[0,0,0],.3)),lt=rgb(mix(P[3],[230,255,180],.18*day+.04));
   c.lineWidth=1.1;c.lineCap='round';
   for(const b of blades){const y=ridgeY(b.x)+2.5,sw=Math.sin(t*1.3+b.p)*1.2;
     c.strokeStyle=b.d?dk:lt;c.beginPath();c.moveTo(b.x,y);c.quadraticCurveTo(b.x+b.l*.5,y-b.h*.6,b.x+b.l+sw,y-b.h);c.stroke()}
   // shadow toward the edges so the grass sinks into the dark frame
-  c.save();c.beginPath();c.moveTo(-20,H);for(let x=-20;x<=W+20;x+=6)c.lineTo(x,ridgeY(x)-14);c.lineTo(W+20,H);c.closePath();c.clip();
+  useLayer(c,shadeL,'edge',c=>{c.save();c.beginPath();c.moveTo(-20,H);for(let x=-20;x<=W+20;x+=6)c.lineTo(x,ridgeY(x)-14);c.lineTo(W+20,H);c.closePath();c.clip();
   const sh=c.createLinearGradient(0,0,W,0);sh.addColorStop(0,'rgba(8,4,16,.7)');sh.addColorStop(.35,'rgba(8,4,16,0)');sh.addColorStop(.72,'rgba(8,4,16,0)');sh.addColorStop(.9,'rgba(8,4,16,.6)');sh.addColorStop(1,'rgba(8,4,16,.8)');
-  c.fillStyle=sh;c.fillRect(0,200,W,H);c.restore();
+  c.fillStyle=sh;c.fillRect(0,200,W,H);c.restore()});   // never changes colour: redrawn only after a re-fit
 }
 /* flyers */
 const fly=[];let nextSpawn=2;
@@ -717,7 +734,9 @@ function draw(){
   const P0=pal(vh),P=wxPal(P0,day,night),skyTop=rgb(P[0]);if(skyTop!==lastSkyTop){lastSkyTop=skyTop;document.documentElement.style.setProperty('--skyTop',skyTop)}
   const c=sx;
   // sky
-  let g=c.createLinearGradient(0,0,0,330);g.addColorStop(0,rgb(P[0]));g.addColorStop(1,rgb(P[1]));c.fillStyle=g;c.fillRect(0,-SKYX,W,H+SKYX);
+  const s0=rgb(P[0]),s1=rgb(P[1]);
+  useLayer(c,skyL,s0+s1,x=>{const q=x.createLinearGradient(0,0,0,330);q.addColorStop(0,s0);q.addColorStop(1,s1);x.fillStyle=q;x.fillRect(0,-SKYX,W,H+SKYX)});
+  let g;
   // stars
   if(night>0)for(const s of stars){const a=night*(.45+.55*Math.sin(t*s.s+s.p));if(a<=0)continue;
     c.fillStyle=s.g?`rgba(255,215,130,${a})`:`rgba(255,245,225,${a*.85})`;
@@ -741,8 +760,9 @@ function draw(){
   if(deck>.01){g=c.createLinearGradient(0,-SKYX,0,320);g.addColorStop(0,rgb(cc,deck));g.addColorStop(1,rgb(cc,deck*.45));c.fillStyle=g;c.fillRect(0,-SKYX,W,330+SKYX)}
   wxLightning(c,t,dt);
   // far mountains + haze
-  smoothRidge(c,far,H);c.fillStyle=rgb(P[2]);c.fill();
-  g=c.createLinearGradient(0,170,0,330);g.addColorStop(0,rgb(P[6],0));g.addColorStop(1,rgb(P[6],.45));c.fillStyle=g;c.fillRect(0,170,W,H);
+  const fr=rgb(P[2]),h0=rgb(P[6],0),h1=rgb(P[6],.45);
+  useLayer(c,farL,fr+h0+h1,x=>{smoothRidge(x,far,H);x.fillStyle=fr;x.fill();
+    const q=x.createLinearGradient(0,170,0,330);q.addColorStop(0,h0);q.addColorStop(1,h1);x.fillStyle=q;x.fillRect(0,170,W,H)});
   wxFogBanks(c,true,t,dt);
   // flyers (behind castle for depth)
   if(t>nextSpawn&&fly.length<9)spawn(night,day,t);

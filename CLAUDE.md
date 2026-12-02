@@ -19,7 +19,7 @@ When asked "what's next?": propose the first unticked item below (one line on wh
 ## Plan (in order)
 - [x] **F16** Backups & snapshots stream one cover at a time; snapshots read only the newest (`safety.js` snapshot/list/makeZip, `store.js` backupWithCovers, `zip.js` make)
 - [x] **Smooth updates** Clear saved pictures only when art changed; fetch new art in the background and switch only when ready (`home.js` version check / dropCode, `sw.js`)
-- [ ] **F1 + F2** Home sky: cache static backdrop (sky gradient, far ridge, haze, hill body) and the castle composite; redraw only when the palette changes (`scene.js` draw, drawCastleImg, drawHills)
+- [x] **F1 + F2** Home sky: cache static backdrop (sky gradient, far ridge, haze, hill body) and the castle composite; redraw only when the palette changes (`scene.js` draw, drawCastleImg, drawHills)
 - [ ] **F6 + F7** Fairies: no full-screen redraw while hidden/idle; halo fills only its bounding box (`fairies.js` animate, drawBackground)
 - [ ] **F10** Library: render only shelves near the screen (windowing); update single books in place; keep fairy peek working (`library.html` render, `fairies.js` pickPeekBook)
 - [ ] **F15** Search: precomputed folded index, render first ~40 hits then more on scroll (`search.html` fold/score/render)
