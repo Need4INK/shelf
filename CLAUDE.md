@@ -26,7 +26,7 @@ When asked "what's next?": propose the first unticked item below (one line on wh
 - [x] **F11** Flatten each book's static layers (bake drop shadow into art, test removing filter/blend) (`book-frame.css`, `library.html` .slot .bk)
 - [x] **Small batch** F3 sun sprites, F4 moon cache, F5 one path for grass, F8 dust sprites, F9 time-based fairy motion (`scene.js`, `fairies.js`)
 - [x] **F14** Light list store for lists/Home (needs IndexedDB upgrade + migration) (`store.js`, `home.js`)
-- [ ] **F17 + F18** Cover thumbnails for lists; lighter work on return to the app (`store.js` prepCover, `book-frame.js`, `home.js`, `scene.js` kick)
+- [x] **F17 + F18** Cover thumbnails for lists; lighter work on return to the app (`store.js` prepCover, `book-frame.js`, `home.js`, `scene.js` kick)
 - [ ] **F12 + F13 + tidy** Scroll-mask overlay, fewer flicker writes, `unobserve` on rebuild, smaller touch icon
 - [ ] **Smooth first launch** (before final release) Service worker downloads all files and pictures on first open; decode pictures off the main thread; intro stays until the art is ready (`sw.js` install, `intro.js`, `index.html`). Test: delete from Home Screen, re-add, open.
 

@@ -16,14 +16,19 @@ function renderGenres(){
 }
 // genre tiles open the shelf with her owned books of that genre
 document.querySelectorAll('#genres .gc').forEach(c=>c.addEventListener('click',()=>{location.href='library.html?genre='+encodeURIComponent(c.dataset.g)}));
+let seenMark=null;   // Store's change mark when the books were last read
 async function loadBooks(){
+  seenMark=Store.changedAt();
   BOOKS=await Store.list();   // light copies: only what Home shows
   // books from before genres: guess one once from the full record (she can change it on the book page)
   const todo=BOOKS.filter(b=>!GENRES.includes(b.genre)),full=[];
   for(const b of todo){const f=await Store.get(b.id).catch(()=>null);b.genre=guessGenre(f||b);if(f){f.genre=b.genre;full.push(f)}}
   renderLatest();renderWish();renderGenres();
   for(const f of full)await Store.put(f,false).catch(()=>{});
+  if(full.length)seenMark=Store.changedAt();   // her own genre tidy-up is not news
 }
+// coming back: read the books again only if something changed meanwhile; otherwise just keep "Added today" up to date
+function backHome(){if(Store.changedAt()!==seenMark)return loadBooks();const b=newestBook();if(b)document.getElementById('laWhen').textContent=whenText(b.added)}
 function renderLatest(){
   const b=newestBook();
   const title=b?(b.title||'Untitled'):'No books yet';
@@ -52,8 +57,8 @@ addEventListener('pageshow',()=>{wishId=null});   // coming back to Home: a new 
 document.querySelectorAll('#reading .cr-title,#reading .cr-author,#reading .la-when,#laBook').forEach(e=>{e.style.cursor='pointer';e.addEventListener('click',()=>{
   const b=newestBook();if(b&&b.id)location.href='book.html?id='+encodeURIComponent(b.id)})});
 const booksP=loadBooks();
-Store.onChange(loadBooks);{const ti=document.querySelector('#tabbar img');if(ti&&!ti.complete)ti.addEventListener('load',layoutCards);}layoutCards();if(document.fonts)document.fonts.ready.then(()=>{renderGenres();renderLatest();renderWish()});addEventListener('pageshow',loadBooks);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadBooks()});
+Store.onChange(loadBooks);{const ti=document.querySelector('#tabbar img');if(ti&&!ti.complete)ti.addEventListener('load',layoutCards);}layoutCards();if(document.fonts)document.fonts.ready.then(()=>{renderGenres();renderLatest();renderWish()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)backHome()});
 
 /* ---------- show Home only when it's ready: pictures decoded, fonts, books (max 2.5 s) ---------- */
 (function(){
@@ -96,12 +101,12 @@ setTimeout(()=>fetch('quotes.json').then(r=>r.json()).then(a=>{const first=!QUOT
 // a new saying each time Home is entered: app opened, or back from another screen / app
 addEventListener('pageshow',e=>{if(e.persisted)showQuote()});
 // back from a Book page (kept in memory): it may have been changed or removed; Undo puts a book back
-addEventListener('pageshow',e=>{if(e.persisted)loadBooks()});addEventListener('shelf-undo',()=>loadBooks());
+addEventListener('pageshow',e=>{if(e.persisted){if(Store.changedAt()!==seenMark)loadBooks();else{backHome();renderWish()}}});addEventListener('shelf-undo',()=>loadBooks());
 if(document.fonts)document.fonts.ready.then(()=>{const q=document.getElementById('quote');if(q.dataset.t)fitQuote(q)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)showQuote()});
 
 /* ---------- offline + auto-update ---------- */
-const APP_VERSION='home-162';
+const APP_VERSION='home-163';
 // fetch fresh copies of the saved pictures in the background; a picture is swapped only once its new copy
 // has fully arrived, and unchanged ones are left alone (the server answers 'not changed' cheaply).
 // Resolves true if any picture actually changed.
@@ -131,5 +136,7 @@ async function checkUpdate(){
       if(tried!==m[1]){try{sessionStorage.setItem('home.reloadFor',m[1])}catch(e){}await Promise.all([dropCode(),refreshArt()]);location.reload()}}
   }catch(e){}
 }
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
-checkUpdate();
+// on opening, then at most every 30 minutes when she comes back
+let checkedAt=0;
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-checkedAt>18e5){checkedAt=Date.now();checkUpdate()}});
+checkedAt=Date.now();checkUpdate();

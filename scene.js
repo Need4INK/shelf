@@ -30,8 +30,11 @@ function layoutCards(){
   const band=he-6.8-50.2,tt=(band-146.9)/2,sc=Math.min(1,(band-12)/146.9);   // centre tiles; shrink a little on small phones
   g.querySelectorAll('.gc').forEach(c=>{c.style.top=tt+'px';c.style.transform=sc<1?`scale(${sc.toFixed(3)})`:''});
 }
+let fitKey='';
+// returns false (and changes nothing) when the screen size is the same as last time: no canvas is cleared or reallocated
 function fit(){
-  const top=probe.offsetHeight||0,vw=innerWidth,vh=innerHeight-top;S=Math.max(vw/852,vh/1810);
+  const top=probe.offsetHeight||0,vw=innerWidth,vh=innerHeight-top,fk=vw+'x'+innerHeight+'|'+top+'|'+(devicePixelRatio||1);
+  if(fk===fitKey)return false;fitKey=fk;S=Math.max(vw/852,vh/1810);
   stage.style.transform=`translateX(-50%) scale(${S})`;document.documentElement.style.setProperty('--S',S);
   const d=Math.min(devicePixelRatio||1,3)*S;
   const ext=Math.max(0,(probe.offsetHeight||0)/S);SKYX=ext;
@@ -41,10 +44,12 @@ function fit(){
   if(window.__fxResize)window.__fxResize(d);if(window.__tcResize)window.__tcResize(d);
   layoutCards();
   const cn=document.getElementById('canopy');if(cn){const hh=Math.max(60,top/S);cn.style.top=(-hh)+'px';cn.style.height=(hh+80)+'px'}   // arch fills exactly the strip above the scene
+  return true;
 }
-addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));addEventListener('pageshow',()=>{fit();setTimeout(fit,400)});
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));const refit=()=>{if(!fit())layoutCards()};   // same size: only the cards are re-checked (cheap, no canvas touched)
+addEventListener('pageshow',()=>{refit();setTimeout(refit,400)});
 if(window.visualViewport)visualViewport.addEventListener('resize',fit);
-fit();document.documentElement.classList.add('laid');setTimeout(fit,500);setTimeout(fit,1500);   // 'laid': sizes are set, safe to show when coming back   // iOS can settle the screen size a moment after launch
+fit();document.documentElement.classList.add('laid');setTimeout(refit,500);setTimeout(refit,1500);   // 'laid': sizes are set, safe to show when coming back   // iOS can settle the screen size a moment after launch
 
 /* ---------- helpers ---------- */
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -832,7 +837,8 @@ function draw(){
   if(dl!==dimLv){dimLv=dl;dimL.style.opacity=dimSL.style.opacity=dl}if(dr!==dimRv){dimRv=dr;dimR.style.opacity=dimSR.style.opacity=dr}
 }
 // keep the loop alive when the page is reopened, restored or woken
-function kick(){if(Date.now()-lastFrame>700){last=performance.now()/1000;fit();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame)}}
+// same size: no re-fit, but the cached sky layers are still repainted (iOS may have wiped them while away)
+function kick(){if(document.hidden)return;if(Date.now()-lastFrame>700){last=performance.now()/1000;if(!fit())skyGen++;cancelAnimationFrame(raf);raf=requestAnimationFrame(frame)}}
 addEventListener('pageshow',kick);addEventListener('focus',kick);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)kick()});
 setInterval(kick,1000);

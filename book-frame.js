@@ -38,6 +38,9 @@ const bkLazy=(()=>{
   // lists build a book before putting it on the page: look for its scroller once it is there
   return el=>{if(el.isConnected)return watch(el);requestAnimationFrame(()=>{if(!watch(el)&&el._bkLoad)el._bkLoad()});return true};
 })();
+/* small spots (Library, Search…) take the cover's small copy: only when the spot is no bigger than it on this screen */
+function bkSmall(el){if(typeof Store==='undefined'||!Store.thumbURL)return false;const f=el.querySelector('.bk-frame');if(!f)return false;
+  const r=f.getBoundingClientRect(),d=window.devicePixelRatio||1;return r.width>0&&r.width*d<=260&&r.height*d<=390}
 /* the book: saved picture (book.cover 'pic:…', by id), a picture not saved yet (book.cover = blob:/data: URL, no id), else the plain mushroom cover */
 function setBook(el,b){
   const im=el.querySelector('.bk-cover'),ph=el.querySelector('.bk-ph'),sp=ph.querySelector('span');
@@ -65,7 +68,7 @@ function setBook(el,b){
   // until the picture is ready the mushroom holds the spot (same size, no jumps)
   if(im.getAttribute('src')&&!im.hidden){}else showPh();
   let on=false;
-  el._bkLoad=()=>{if(on)return;on=true;Store.coverURL(b.id).then(show)};
+  el._bkLoad=()=>{if(on)return;on=true;(bkSmall(el)?Store.thumbURL(b.id,cv):Store.coverURL(b.id)).then(show)};
   el._bkFree=()=>{if(!on)return;on=false;im.removeAttribute('src');showPh();Store.release(b.id)};
   if(!(bkLazy&&bkLazy(el)))el._bkLoad();
 }
