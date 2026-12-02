@@ -405,7 +405,7 @@ function clockFrame(dt){
 const CINK='#1c0812',CGILT=['#ecd08a','#b98d4e','#6e4524'],CDRUM=['#8a5a2c','#8a5a2c','#4a2814'];
 const cDim=h=>{const n=parseInt(h.slice(1),16),m=(v,t)=>Math.round(v*.8+t*.2);return`rgb(${m(n>>16,50)},${m(n>>8&255,12)},${m(n&255,45)})`};
 const CGD=CGILT.map(cDim);
-const CF={sky:['#fbf4e2','#d8c8ee'],haze:'255,220,150',dots:'190,140,50',star:'#e0a83a',sglow:'240,180,70',moon:'#d9a640',ring:'rgba(110,69,36,.7)',tick:'#6e4524',num:'#4a2614',nglow:'',hand:'#3a1c10',glow:'255,200,90'};   // clock face colours
+const CF={sky:['#fdf6e6','#e9d9b4'],haze:'255,220,150',dots:'190,140,50',star:'#e0a83a',sglow:'240,180,70',moon:'#d9a640',ring:'rgba(110,69,36,.7)',tick:'#6e4524',num:'#4a2614',nglow:'',hand:'#3a1c10',glow:'255,200,90'};   // clock face colours
 let ckSpr=null,ckSprD=0;
 const CSX=88,CSY=26,CSW=256,CSH=372;      // sprite box in photo units
 function cBall(c,x,y,r,col){c.save();c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=col[1];c.fill();c.clip();
