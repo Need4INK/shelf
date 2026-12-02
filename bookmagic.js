@@ -18,6 +18,7 @@
     cv.width=Math.round(W*D);cv.height=Math.round(H*D);c.setTransform(D,0,0,D,0,0);SPR.clear()}
   size();addEventListener('resize',size);book.addEventListener('load',size);
   if(document.fonts)document.fonts.ready.then(()=>SPR.clear());
+  const tf=y=>Math.max(0,Math.min(1,(y-14)/(H*.3)));   // letters melt away before the canvas top, never cut off
   const CH='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',P=[];let last=performance.now(),acc=0,run=true,boost=0;
   // touching the middle half of the book: a burst of letters, then it calms back down
   const hit=document.createElement('div');hit.className='bookhit';hit.setAttribute('role','button');hit.setAttribute('aria-label','Magic book');cv.after(hit);
@@ -47,10 +48,10 @@
       // the eye-catcher: as the word lines up, a warm shimmer runs once along it, left to right
       const g=Math.exp(-((((t-q.T)-.1-q.i*.09)/.42)**2));
       const al=Math.min(1,Math.min(1,t/.5)*(1-k)**1.3+.55*g);if(al<=.01)continue;
-      const w=B*2*SZ*(1+k*.45+.08*g);c.save();c.translate(x,y);
-      if(g>.02){c.globalAlpha=.5*g;c.drawImage(HALO,-w*.75,-w*.75,w*1.5,w*1.5)}
-      c.rotate(r);c.globalAlpha=al;c.drawImage(sprite(q.ch),-w/2,-w/2,w,w);
-      if(g>.02){c.globalAlpha=.6*g;c.drawImage(sprite(q.ch),-w/2,-w/2,w,w)}c.restore()}}
+      const w=B*2*SZ*(1+k*.45+.08*g);c.save();c.translate(x,y);const f=tf(y);
+      if(g>.02){c.globalAlpha=.5*g*f;c.drawImage(HALO,-w*.75,-w*.75,w*1.5,w*1.5)}
+      c.rotate(r);c.globalAlpha=al*f;c.drawImage(sprite(q.ch),-w/2,-w/2,w,w);
+      if(g>.02){c.globalAlpha=.6*g*f;c.drawImage(sprite(q.ch),-w/2,-w/2,w,w)}c.restore()}}
   const HALO=document.createElement('canvas');HALO.width=HALO.height=64;
   {const x=HALO.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,210,130,.75)');g.addColorStop(.45,'rgba(255,170,80,.28)');g.addColorStop(1,'rgba(255,150,60,0)');x.fillStyle=g;x.fillRect(0,0,64,64);}
   function spawn(){
@@ -78,7 +79,7 @@
     c.globalAlpha=1;c.fillStyle=g;c.fillRect(gx-gr,gy-gr,gr*2,gr*2);
     for(let i=P.length-1;i>=0;i--){const p=P[i];if(!move(p,dt)){P.splice(i,1);continue}
       const k=p.t/p.life;
-      const al=Math.min(1,p.t/.5)*(1-k)**1.3;if(al<=.01)continue;   // gentle appear, slow fade
+      const al=Math.min(1,p.t/.5)*(1-k)**1.3*tf(p.y);if(al<=.01)continue;   // gentle appear, slow fade
       const sp=sprite(p.ch),z=p.s*(1+k*.45),w=B*2*z;
       c.globalAlpha=al;c.save();c.translate(p.x,p.y);c.rotate(p.r);c.drawImage(sp,-w/2,-w/2,w,w);c.restore()}
     drawWord();
