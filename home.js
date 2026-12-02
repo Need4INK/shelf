@@ -17,11 +17,12 @@ function renderGenres(){
 // genre tiles open the shelf with her owned books of that genre
 document.querySelectorAll('#genres .gc').forEach(c=>c.addEventListener('click',()=>{location.href='library.html?genre='+encodeURIComponent(c.dataset.g)}));
 async function loadBooks(){
-  BOOKS=await Store.all();
-  // books from before genres: guess one once (she can change it on the book page)
-  const todo=BOOKS.filter(b=>!GENRES.includes(b.genre));todo.forEach(b=>{b.genre=guessGenre(b)});
+  BOOKS=await Store.list();   // light copies: only what Home shows
+  // books from before genres: guess one once from the full record (she can change it on the book page)
+  const todo=BOOKS.filter(b=>!GENRES.includes(b.genre)),full=[];
+  for(const b of todo){const f=await Store.get(b.id).catch(()=>null);b.genre=guessGenre(f||b);if(f){f.genre=b.genre;full.push(f)}}
   renderLatest();renderWish();renderGenres();
-  for(const b of todo)await Store.put(b,false).catch(()=>{});
+  for(const f of full)await Store.put(f,false).catch(()=>{});
 }
 function renderLatest(){
   const b=newestBook();
@@ -100,7 +101,7 @@ if(document.fonts)document.fonts.ready.then(()=>{const q=document.getElementById
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)showQuote()});
 
 /* ---------- offline + auto-update ---------- */
-const APP_VERSION='home-161';
+const APP_VERSION='home-162';
 // fetch fresh copies of the saved pictures in the background; a picture is swapped only once its new copy
 // has fully arrived, and unchanged ones are left alone (the server answers 'not changed' cheaply).
 // Resolves true if any picture actually changed.

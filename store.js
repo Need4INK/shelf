@@ -6,7 +6,9 @@
    Covers: no web links are ever kept. book.cover = 'pic:<time>' when a picture is saved on the phone, '' = plain mushroom cover.
    Store.findCover(book) → { blob, color } | null (Open Library by ISBN, then Google Books; 5 s in all; only what really downloads)
    Store.autoCover(id, found) · keepCover(id, blob) · prepCover(blob) · coverURL(id) · release(id) · finding(id) · onChange(fn)
-   First run copies the old list (localStorage 'shelf.books.v1') in; the old copy is left untouched. */
+   First run copies the old list (localStorage 'shelf.books.v1') in; the old copy is left untouched.
+   Store.list() → light copies of the books (LIGHT fields only) for Home/lists; kept in step with 'books' in the same
+   transactions; if the two ever disagree it is rebuilt from 'books' (the full records stay the source of truth). */
 /* the only genres (Home "Collections by Genre"); anything else counts as Other */
 const GENRES = ['Wiccan Fantasy', 'Fantasy', 'Romance', 'Classic', 'Other'];
 /* best guess from the book's online info (subjects, title, description, year) */
@@ -25,6 +27,7 @@ const Store = (() => {
   const OLD = 'shelf.books.v1', DONE = 'shelf.idb.migrated', GONE = 'shelf.removed', DEMO = 'shelf.demoCleaned';
   const chan = 'BroadcastChannel' in self ? new BroadcastChannel('shelf') : null;
   let dbp = null;
+  const DBV = 2;
 
   const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   /* every change is one transaction: done only when the phone confirms it (oncomplete); a failed or cut-off write
@@ -34,8 +37,8 @@ const Store = (() => {
     try { const a = JSON.parse(localStorage.getItem(ERR) || '[]'); a.push({ at: Date.now(), where: String(where), msg: String((e && (e.name || e.message)) || e || 'aborted') });
       localStorage.setItem(ERR, JSON.stringify(a.slice(-20))); } catch (x) {}
   }
-  function tx(db, stores, mode, fn) {
-    const rw = mode === 'readwrite';
+  function tx(db, stores, mode, fn, quiet) {
+    const rw = mode === 'readwrite' && !quiet;   // quiet: the app's own upkeep (light list), not a change she made
     return new Promise((res, rej) => {
       let t; try { t = db.transaction(stores, mode); } catch (e) { if (rw) logErr(stores, e); rej(e); return; }
       let out, r;
@@ -76,6 +79,9 @@ const Store = (() => {
       return st.persist().then(g => { k.granted = g; keep(); });
     }).catch(() => {});
   }
+  /* the light list: only what Home and the lists show (no description, subjects, notes…) */
+  const LIGHT = ['id', 'title', 'authors', 'status', 'added', 'edited', 'genre', 'cover', 'color'];
+  const light = b => { const o = {}; for (const k of LIGHT) if (b[k] !== undefined) o[k] = b[k]; return o; };
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   function oldBooks() { try { const a = JSON.parse(localStorage.getItem(OLD) || '[]'); return Array.isArray(a) ? a.filter(Boolean) : []; } catch (e) { return []; } }
 
@@ -83,9 +89,9 @@ const Store = (() => {
     let done = null; try { done = localStorage.getItem(DONE); } catch (e) {}
     if (done) return db;
     const old = oldBooks();
-    await tx(db, 'books', 'readwrite', t => {
-      const s = t.objectStore('books');
-      for (const b of old) { if (!b.id) b.id = newId(); if (b.status !== 'wishlist') b.status = 'owned'; s.put(b); }
+    await tx(db, ['books', 'list'], 'readwrite', t => {
+      const s = t.objectStore('books'), l = t.objectStore('list');
+      for (const b of old) { if (!b.id) b.id = newId(); if (b.status !== 'wishlist') b.status = 'owned'; s.put(b); l.put(light(b)); }
     });
     try { localStorage.setItem(DONE, String(Date.now())); } catch (e) {}
     return db;
@@ -93,9 +99,17 @@ const Store = (() => {
   function open() {
     if (!dbp) {
       dbp = new Promise((res, rej) => {
-        const r = indexedDB.open('shelf', 1);
-        r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('books', { keyPath: 'id' }); d.createObjectStore('covers'); };
-        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+        const r = indexedDB.open('shelf', DBV);
+        /* v1: books + covers. v2 adds 'list' (light copies), filled from the books inside the upgrade itself — all or nothing;
+           the books and covers are only read, never changed */
+        r.onupgradeneeded = e => { const d = r.result;
+          if (e.oldVersion < 1) { d.createObjectStore('books', { keyPath: 'id' }); d.createObjectStore('covers'); }
+          if (e.oldVersion < 2) { const l = d.createObjectStore('list', { keyPath: 'id' });
+            if (e.oldVersion >= 1) r.transaction.objectStore('books').openCursor().onsuccess = ev => { const c = ev.target.result; if (c) { l.put(light(c.value)); c.continue(); } }; }
+        };
+        r.onblocked = () => logErr('open', 'upgrade waiting for another open page');
+        r.onsuccess = () => { const db = r.result; db.onversionchange = () => { db.close(); dbp = null; }; res(db); };   // a newer version may upgrade
+        r.onerror = () => rej(r.error);
       }).then(migrate).then(cleanDemo);
       dbp.then(() => { protect(); snapDue(); }, e => { dbp = null; logErr('open', e); });
     }
@@ -115,7 +129,7 @@ const Store = (() => {
     if (done) return db;
     const ids = (await tx(db, 'books', 'readonly', t => req(t.objectStore('books').getAllKeys()))).filter(id => /^demo-/.test(id));
     if (ids.length) {
-      await tx(db, ['books', 'covers'], 'readwrite', t => ids.forEach(id => { t.objectStore('books').delete(id); t.objectStore('covers').delete(id); }));
+      await tx(db, ['books', 'covers', 'list'], 'readwrite', t => ids.forEach(id => { t.objectStore('books').delete(id); t.objectStore('covers').delete(id); t.objectStore('list').delete(id); }));
       const m = gone(), now = Date.now(); ids.forEach(id => m[id] = now); setGone(m);
     }
     try { localStorage.setItem(DEMO, String(Date.now())); } catch (e) {}
@@ -131,20 +145,32 @@ const Store = (() => {
     try { const db = await open(); return await tx(db, 'books', 'readonly', t => req(t.objectStore('books').getAll())); }
     catch (e) { return oldBooks(); }   // storage unavailable: show the old list read-only
   }
+  /* Home/lists: the light copies; rebuilt from the books if the counts differ (or the list can't be read) */
+  async function list() {
+    let db; try { db = await open(); } catch (e) { return oldBooks().map(light); }
+    try {
+      const got = await tx(db, ['books', 'list'], 'readonly', t => Promise.all([req(t.objectStore('books').count()), req(t.objectStore('list').count())])
+        .then(([nb, nl]) => nb === nl ? req(t.objectStore('list').getAll()) : null));
+      if (got) return got;
+    } catch (e) {}
+    const full = await all(), ls = full.map(light);
+    tx(db, 'list', 'readwrite', t => { const l = t.objectStore('list'); l.clear(); ls.forEach(b => l.put(b)); }, true).catch(() => {});
+    return ls;
+  }
   async function get(id) { const db = await open(); return tx(db, 'books', 'readonly', t => req(t.objectStore('books').get(id))); }
   /* mine = an edit she made (stamps the time); false for the app's own tidy-ups (cover colour, guessed genre) */
   async function put(b, mine = true) {
     if (!b.id) b.id = newId(); if (mine) b.edited = Date.now();
     // a cover picture is never lost to an older copy of the book (one opened before its cover arrived)
-    const db = await open(); await tx(db, 'books', 'readwrite', t => req(t.objectStore('books').get(b.id)).then(x => {
+    const db = await open(); await tx(db, ['books', 'list'], 'readwrite', t => req(t.objectStore('books').get(b.id)).then(x => {
       if (x && hasPic(x.cover) && !hasPic(b.cover)) { b.cover = x.cover; if (x.color) b.color = x.color; else delete b.color; }
-      t.objectStore('books').put(b); }));
+      t.objectStore('books').put(b); t.objectStore('list').put(light(b)); }));
     const m = gone(); if (m[b.id]) { delete m[b.id]; setGone(m); }
     changed(); return b;
   }
   async function remove(id) {
     const db = await open(), was = await get(id).catch(() => null), keepPhoto = was && hasPic(was.cover);   // the picture stays for Undo
-    await tx(db, ['books', 'covers'], 'readwrite', t => { t.objectStore('books').delete(id); if (!keepPhoto) t.objectStore('covers').delete(id); });
+    await tx(db, ['books', 'covers', 'list'], 'readwrite', t => { t.objectStore('books').delete(id); t.objectStore('list').delete(id); if (!keepPhoto) t.objectStore('covers').delete(id); });
     const m = gone(); m[id] = Date.now(); setGone(m);
     forget(id); changed();
   }
@@ -180,8 +206,8 @@ const Store = (() => {
     const db = await open();
     if (mode === 'replace') {
       list.forEach(fix);
-      await tx(db, ['books', 'covers'], 'readwrite', t => { const bs = t.objectStore('books'), cs = t.objectStore('covers'); bs.clear(); cs.clear();
-        list.forEach(b => { bs.put(b); if (b.cover) cs.put(covers.get(b.id), b.id); }); });
+      await tx(db, ['books', 'covers', 'list'], 'readwrite', t => { const bs = t.objectStore('books'), cs = t.objectStore('covers'), ls = t.objectStore('list'); bs.clear(); cs.clear(); ls.clear();
+        list.forEach(b => { bs.put(b); ls.put(light(b)); if (b.cover) cs.put(covers.get(b.id), b.id); }); });
       const g = {}; for (const id in theirGone) g[id] = +theirGone[id] || 0; setGone(g);
       [...urls.keys()].forEach(forget); changed();
       return { added: list.length, updated: 0, removed: 0, keptAway: 0, replaced: true };
@@ -203,10 +229,10 @@ const Store = (() => {
     put_.forEach(fix);
     // books kept from the phone that have no cover saved yet: fill it from the backup (only if it is the same cover)
     const fill = list.filter(b => !taken.has(b.id) && covers.has(b.id) && mine.has(b.id) && hasPic(mine.get(b.id).cover) && mine.get(b.id).cover === b.cover);
-    await tx(db, ['books', 'covers'], 'readwrite', t => {
-      const bs = t.objectStore('books'), cs = t.objectStore('covers');
-      put_.forEach(b => { bs.put(b); if (b.cover) cs.put(covers.get(b.id), b.id); });
-      del.forEach(id => { bs.delete(id); cs.delete(id); });
+    await tx(db, ['books', 'covers', 'list'], 'readwrite', t => {
+      const bs = t.objectStore('books'), cs = t.objectStore('covers'), ls = t.objectStore('list');
+      put_.forEach(b => { bs.put(b); ls.put(light(b)); if (b.cover) cs.put(covers.get(b.id), b.id); });
+      del.forEach(id => { bs.delete(id); ls.delete(id); cs.delete(id); });
       return Promise.all(fill.map(b => req(cs.count(b.id)).then(c => { if (!c) cs.put(covers.get(b.id), b.id); })));
     });
     del.forEach(id => { myGone[id] = +theirGone[id]; forget(id); }); put_.forEach(b => forget(b.id)); fill.forEach(b => forget(b.id));
@@ -225,10 +251,11 @@ const Store = (() => {
   /* save the whole list (Shelf page): also drops covers of books that are gone */
   async function replaceAll(books) {
     const db = await open(), keep = new Set(books.map(b => b.id));
-    await tx(db, ['books', 'covers'], 'readwrite', t => {
-      const bs = t.objectStore('books'), cs = t.objectStore('covers');
-      books.forEach(b => bs.put(b));
+    await tx(db, ['books', 'covers', 'list'], 'readwrite', t => {
+      const bs = t.objectStore('books'), cs = t.objectStore('covers'), ls = t.objectStore('list');
+      books.forEach(b => { bs.put(b); ls.put(light(b)); });
       bs.getAllKeys().onsuccess = e => e.target.result.forEach(id => { if (!keep.has(id)) bs.delete(id); });
+      ls.getAllKeys().onsuccess = e => e.target.result.forEach(id => { if (!keep.has(id)) ls.delete(id); });
       cs.getAllKeys().onsuccess = e => e.target.result.forEach(id => { if (!keep.has(id)) { cs.delete(id); forget(id); } });
     });
     changed();
@@ -329,10 +356,10 @@ const Store = (() => {
     const done = () => { const m = fmap(); delete m[id]; fset(m); };
     let k = null;
     // one transaction: read the book and write the picture together, so her photo saved meanwhile is never overwritten
-    try { const db = await open(); k = await tx(db, ['books', 'covers'], 'readwrite', t => req(t.objectStore('books').get(id)).then(x => {
+    try { const db = await open(); k = await tx(db, ['books', 'covers', 'list'], 'readwrite', t => req(t.objectStore('books').get(id)).then(x => {
       if (!p || !x || hasPic(x.cover)) return x;
       x.cover = 'pic:' + Date.now(); if (p.color) x.color = p.color; else delete x.color;
-      t.objectStore('covers').put(p.blob, id); t.objectStore('books').put(x); x.got = 1; return x; })); } catch (e) {}
+      t.objectStore('covers').put(p.blob, id); t.objectStore('books').put(x); t.objectStore('list').put(light(x)); x.got = 1; return x; })); } catch (e) {}
     const ok = !!(k && k.got); if (k) delete k.got;
     running.delete(id); done(); if (ok) { forget(id); changed(); } if (k) announce(k); return ok;
   }
@@ -342,5 +369,5 @@ const Store = (() => {
     autoCover(b.id, Promise.race([findCover(b), new Promise(r => setTimeout(() => r(null), t - Date.now()))]), t);
   }
 
-  return { all, get, put, remove, unremove, backupWithCovers, restore, health, writeErrors, clearWriteErrors, gone, DB_VERSION: 1, replaceAll, coverURL, release, setCover, dropCover, hasPic, getCoverBlob, prepCover, keepCover, findCover, autoCover, resume, finding, onChange: f => listeners.push(f) };
+  return { all, list, get, put, remove, unremove, backupWithCovers, restore, health, writeErrors, clearWriteErrors, gone, DB_VERSION: DBV, replaceAll, coverURL, release, setCover, dropCover, hasPic, getCoverBlob, prepCover, keepCover, findCover, autoCover, resume, finding, onChange: f => listeners.push(f) };
 })();
