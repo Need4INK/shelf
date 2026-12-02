@@ -24,7 +24,7 @@ When asked "what's next?": propose the first unticked item below (one line on wh
 - [x] **F10** Library: render only shelves near the screen (windowing); update single books in place; keep fairy peek working (`library.html` render, `fairies.js` pickPeekBook)
 - [x] **F15** Search: precomputed folded index, render first ~40 hits then more on scroll (`search.html` fold/score/render)
 - [x] **F11** Flatten each book's static layers (bake drop shadow into art, test removing filter/blend) (`book-frame.css`, `library.html` .slot .bk)
-- [ ] **Small batch** F3 sun sprites, F4 moon cache, F5 one path for grass, F8 dust sprites, F9 time-based fairy motion (`scene.js`, `fairies.js`)
+- [x] **Small batch** F3 sun sprites, F4 moon cache, F5 one path for grass, F8 dust sprites, F9 time-based fairy motion (`scene.js`, `fairies.js`)
 - [ ] **F14** Light list store for lists/Home (needs IndexedDB upgrade + migration) (`store.js`, `home.js`)
 - [ ] **F17 + F18** Cover thumbnails for lists; lighter work on return to the app (`store.js` prepCover, `book-frame.js`, `home.js`, `scene.js` kick)
 - [ ] **F12 + F13 + tidy** Scroll-mask overlay, fewer flicker writes, `unobserve` on rebuild, smaller touch icon

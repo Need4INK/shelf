@@ -300,6 +300,27 @@
 
                 let clockSec = 0;
                 let lastFrameMs = performance.now();
+                let frameDt = 1;            // F9: this frame's length in 60 fps frames (1 = 16.7 ms), so motion runs on time, not frame count
+                // F9: per-frame easing factor k, made the same per second at any frame rate
+                function ease(k, dt) { return 1 - Math.pow(1 - k, dt); }
+                // F8: one soft dot per dust colour pair, drawn once and stamped (same gradient as before)
+                const dustSprites = {};
+                function dustSprite(core, halo) {
+                    const key = core + '|' + halo;
+                    let cv = dustSprites[key];
+                    if (cv) return cv;
+                    cv = document.createElement('canvas');
+                    cv.width = cv.height = 128;
+                    const q = cv.getContext('2d');
+                    const g = q.createRadialGradient(64, 64, 4, 64, 64, 64);
+                    g.addColorStop(0, core);
+                    g.addColorStop(0.5, halo);
+                    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                    q.fillStyle = g;
+                    q.fillRect(0, 0, 128, 128);
+                    dustSprites[key] = cv;
+                    return cv;
+                }
                 let moteBoxesValid = false; // F6: last frame was idle, mote boxes are current
                 let loopRunning = false;    // F6: rAF loop is scheduled
                 let delayedPuffTimerId = null;
@@ -1078,8 +1099,8 @@
                     });
 
                     ambientMotes.forEach(function (m) {
-                        m.x += m.vx + Math.sin(nowMs * 0.001 + m.phase) * 0.15;
-                        m.y += m.vy;
+                        m.x += (m.vx + Math.sin(nowMs * 0.001 + m.phase) * 0.15) * frameDt;
+                        m.y += m.vy * frameDt;
                         if (m.y < -10) m.y = height + 10;
                         if (m.x < -10) m.x = width + 10;
                         if (m.x > width + 10) m.x = -10;
@@ -1247,9 +1268,10 @@
                 }
 
                 function updateAndDrawParticles() {
+                    const dt = frameDt;
                     fairies.forEach(function (f) {
                         if (!f.visible) return;
-                        const spawnProb = f.speechSession ? 0.68 : 0.42;
+                        const spawnProb = ease(f.speechSession ? 0.68 : 0.42, dt);
                         if (Math.random() < spawnProb) {
                             const spreadAngle = Math.random() * Math.PI * 2;
                             const spreadDist = Math.random() * 14 * f.scale;
@@ -1270,38 +1292,33 @@
 
                     for (let i = dustParticles.length - 1; i >= 0; i--) {
                         const p = dustParticles[i];
-                        p.x += p.vx;
-                        p.y += p.vy;
+                        p.x += p.vx * dt;
+                        p.y += p.vy * dt;
                         if (p.isBurst) {
-                            p.vx *= 0.94;
-                            p.vy *= 0.94;
+                            const k = Math.pow(0.94, dt);
+                            p.vx *= k;
+                            p.vy *= k;
                         } else {
-                            p.x += Math.sin(p.life * 8) * 0.25;
+                            p.x += Math.sin(p.life * 8) * 0.25 * dt;
                         }
-                        p.life -= p.decay;
+                        p.life -= p.decay * dt;
 
                         if (p.life <= 0) {
                             dustParticles.splice(i, 1);
                             continue;
                         }
 
-                        ctx.save();
+                        // F8: stamp the pre-drawn dot instead of building a gradient per particle
+                        const r = p.size * 2.4;
                         ctx.globalAlpha = Math.max(0, p.life);
-                        const grad = ctx.createRadialGradient(p.x, p.y, 0.5, p.x, p.y, p.size * 2.4);
-                        grad.addColorStop(0, p.dustCore);
-                        grad.addColorStop(0.5, p.dustHalo);
-                        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                        ctx.fillStyle = grad;
-                        ctx.beginPath();
-                        ctx.arc(p.x, p.y, p.size * 2.4, 0, Math.PI * 2);
-                        ctx.fill();
-                        ctx.restore();
+                        ctx.drawImage(dustSprite(p.dustCore, p.dustHalo), p.x - r, p.y - r, r * 2, r * 2);
                     }
+                    ctx.globalAlpha = 1;
 
                     for (let i = puffClouds.length - 1; i >= 0; i--) {
                         const c = puffClouds[i];
-                        c.radius += (c.maxRadius - c.radius) * 0.065;
-                        c.alpha -= 0.024;
+                        c.radius += (c.maxRadius - c.radius) * ease(0.065, dt);
+                        c.alpha -= 0.024 * dt;
 
                         if (c.alpha <= 0.01) {
                             puffClouds.splice(i, 1);
@@ -1469,11 +1486,12 @@
 
                         const springK = 0.032;
                         const damping = 0.88;
-                        const ax = (f.targetX - f.x) * springK;
-                        const ay = (f.targetY - f.y) * springK;
+                        const ax = (f.targetX - f.x) * springK * dt;
+                        const ay = (f.targetY - f.y) * springK * dt;
+                        const damp = Math.pow(damping, dt);   // F9: same pull and drag per second at 60 or 120 fps
 
-                        f.vx = (f.vx + ax) * damping;
-                        f.vy = (f.vy + ay) * damping;
+                        f.vx = (f.vx + ax) * damp;
+                        f.vy = (f.vy + ay) * damp;
 
                         f.x += f.vx * dt;
                         f.y += f.vy * dt;
@@ -1501,7 +1519,7 @@
                     fairies.forEach(function (f) {
                         if (!f.visible) return;
                         const targetTilt = Math.max(-0.30, Math.min(0.30, f.vx * 0.035));
-                        f.tiltAngle += (targetTilt - f.tiltAngle) * 0.14;
+                        f.tiltAngle += (targetTilt - f.tiltAngle) * ease(0.14, dt);
                     });
                 }
 
@@ -1509,6 +1527,7 @@
                     try {
                         const dt = Math.min((nowMs - lastFrameMs) / 16.67, 2.5);
                         lastFrameMs = nowMs;
+                        frameDt = dt;
                         clockSec += (dt * 16.67) / 1000;
 
                         updateDialogueScheduler(clockSec);

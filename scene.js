@@ -150,6 +150,7 @@ const far=ridge(250,80,46,31);
 const mid=[[-20,250],[100,256],[300,270],[420,281],[470,289],[520,295],[600,297],[680,292],[740,278],[800,264],[872,256]];
 const ridgeY=x=>{for(let i=1;i<mid.length;i++)if(x<=mid[i][0]){const a=mid[i-1],b=mid[i],k=(x-a[0])/(b[0]-a[0]);return a[1]+(b[1]-a[1])*(k*k*(3-2*k))}return mid[mid.length-1][1]};
 seed=91;const blades=[];for(let x=-10;x<=W+10;x+=2.2)blades.push({x:x+rnd()*1.5,h:4+rnd()*7,l:(rnd()-.5)*3,p:rnd()*6,d:rnd()<.5});
+for(const b of blades)b.y=ridgeY(b.x)+2.5;   // F5: the ground under each blade never moves, so it is worked out once
 // castle: towers [x, width, top, roofHeight]
 const towers=[[455,16,205,40],[488,24,150,58],[530,60,120,80],[612,26,140,58],[662,20,190,42],[702,15,215,34],[420,12,240,26]];
 const wins=[[552,165],[568,165],[560,205],[497,190],[621,182],[505,230],[620,235],[560,245],[669,222],[462,232],[588,262],[532,262],[706,240]];
@@ -241,22 +242,32 @@ function drawCastle(c,P,lit,night,t){
 const SYNODIC=29.530588853,NEW0=Date.UTC(2000,0,6,18,14);
 function moonPhase(when){const age=(((when-NEW0)/864e5)%SYNODIC+SYNODIC)%SYNODIC;const ph=age/SYNODIC*2*Math.PI;return {age,ph,lit:(1-Math.cos(ph))/2}}
 window.__moon=()=>moonPhase(Date.now());
+/* F4: the disc, craters and soft shadow are drawn once into their own canvas (at the sky's pixel size)
+   and redrawn only when the phase, the shadow colour or the screen size changes; each frame is one copy */
+const moonC={cv:document.createElement('canvas'),key:''};
 function drawMoon(c,x,y,a,P){
   if(a<=0)return;const m=moonPhase(Date.now());
   c.save();c.globalAlpha=a;c.translate(x,y);c.scale(1.25,1.25);c.translate(-x,-y);
   let g=c.createRadialGradient(x,y,40,x,y,150);g.addColorStop(0,`rgba(255,220,150,${(.08+.27*m.lit).toFixed(3)})`);g.addColorStop(1,'rgba(255,220,150,0)');c.fillStyle=g;c.fillRect(x-150,y-150,300,300);
-  g=c.createRadialGradient(x-14,y-14,6,x,y,52);g.addColorStop(0,'#fff3c4');g.addColorStop(.7,'#f6d58c');g.addColorStop(1,'#e2b265');
+  const wax=m.ph<Math.PI,crescentSide=wax?m.ph<Math.PI/2:m.ph>Math.PI*1.5;
+  let k=+Math.cos(m.ph).toFixed(4);if(Math.abs(k)<.28)k=crescentSide?.28:-.28;
+  const col=mix(P[0],[20,10,40],.35),E=54,sc=1.25*skyD,key=skyGen+'|'+rgb(col)+'|'+wax+'|'+k+'|'+(m.lit<.995);
+  if(key!==moonC.key){moonC.key=key;const px=Math.ceil(2*E*sc);moonC.cv.width=moonC.cv.height=px;
+    const q=moonC.cv.getContext('2d');q.setTransform(px/(2*E),0,0,px/(2*E),px/2,px/2);moonDisc(q,0,0,m,k,wax,col)}
+  c.drawImage(moonC.cv,x-E,y-E,2*E,2*E);
+  c.restore();
+}
+function moonDisc(c,x,y,m,k,wax,col){
+  let g=c.createRadialGradient(x-14,y-14,6,x,y,52);g.addColorStop(0,'#fff3c4');g.addColorStop(.7,'#f6d58c');g.addColorStop(1,'#e2b265');
   c.fillStyle=g;c.beginPath();c.arc(x,y,50,0,7);c.fill();
   c.fillStyle='rgba(190,140,80,.28)';for(const [dx,dy,r] of [[-14,-10,9],[12,6,12],[-4,20,6],[20,-18,5],[-24,12,5]]){c.beginPath();c.arc(x+dx,y+dy,r,0,7);c.fill()}
   // shadow over the unlit part (lit on the right while waxing, on the left while waning)
   // the terminator is never drawn as a straight line: near a half moon it keeps a gentle curve,
   // and its edge is softened by layering a few slightly different shadows
-  const R=50.5,wax=m.ph<Math.PI,N=40;let k=Math.cos(m.ph);
-  const crescentSide=wax?m.ph<Math.PI/2:m.ph>Math.PI*1.5;           // less than half lit
-  if(Math.abs(k)<.28)k=crescentSide?.28:-.28;
+  // (k is kept at least .28 from zero so a near-half moon keeps its curve; less than half lit → crescentSide)
+  const R=50.5,N=40;
   if(m.lit<.995){
     c.save();c.beginPath();c.arc(x,y,R,0,7);c.clip();
-    const col=mix(P[0],[20,10,40],.35);
     for(let j=0;j<9;j++){
       const kk=k+(j-4)*.035,L=[],Rt=[];
       for(let i=0;i<=N;i++){const yy=-R+2*R*i/N,w=Math.sqrt(Math.max(0,R*R-yy*yy));
@@ -266,7 +277,22 @@ function drawMoon(c,x,y,a,P){
     }
     c.restore();
   }
-  c.restore();
+}
+/* F3: each ray is a pre-drawn sprite instead of a new gradient and three wedge fills every frame.
+   24 lengths per ray layer are drawn once (about 3 px apart) and each ray uses the nearest one
+   (same pixels to the eye: the ray ends are fully faded). Redrawn only when the ray colour or screen size changes. */
+const RAYS=[[12,150,.13,.13,.085],[8,110,.2,-.19,.07]],RAYN=24,RAYA=.3,RAYU=.44;   // RAYA: sprite strength (three stacked wedges stay below full)
+const raySp={key:'',s:[]};
+function raySprites(ray){
+  const key=skyGen+'|'+rgb(ray);if(key===raySp.key)return raySp.s;raySp.key=key;
+  const sc=1.25*skyD;
+  raySp.s=RAYS.map(([n,len,wid])=>{const out=[];for(let b=0;b<RAYN;b++){const L=len*(RAYU+(1-RAYU)*b/(RAYN-1));
+    const cv=document.createElement('canvas'),w=Math.ceil(L*sc)+2,hh=Math.ceil(L*Math.sin(wid)*sc)+2;cv.width=w;cv.height=hh*2;
+    const q=cv.getContext('2d');q.setTransform(sc,0,0,sc,1,hh);q.globalCompositeOperation='lighter';
+    const rg=q.createRadialGradient(0,0,0,0,0,L);rg.addColorStop(0,rgb(ray,0));const r0=Math.min(.4,42/L),r1=Math.min(.6,78/L);rg.addColorStop(r0,rgb(ray,0));rg.addColorStop(r1,rgb(ray,RAYA));rg.addColorStop(Math.max(r1+.05,.75),rgb(ray,RAYA*.4));rg.addColorStop(1,rgb(ray,0));q.fillStyle=rg;
+    for(const k of [1,.62,.3]){q.beginPath();q.moveTo(0,0);q.arc(0,0,L*(.85+.15*k),-wid*k,wid*k);q.closePath();q.fill()}
+    out.push({cv,x:-1/sc,y:-hh/sc,w:w/sc,h:hh*2/sc})}return out});
+  return raySp.s;
 }
 function drawSun(c,x,y,a,warm,t){
   if(a<=0)return;c.save();c.globalAlpha=a;c.translate(x,y);c.scale(1.25,1.25);
@@ -274,13 +300,14 @@ function drawSun(c,x,y,a,warm,t){
   let g=c.createRadialGradient(0,0,10,0,0,170);g.addColorStop(0,rgb(core,.55));g.addColorStop(1,rgb(core,0));c.fillStyle=g;c.fillRect(-170,-170,340,340);
   // slowly turning rays, two layers turning opposite ways, gently pulsing
   c.globalCompositeOperation='lighter';
-  for(const [n,len,wid,spd,al0] of [[12,150,.13,.13,.085],[8,110,.2,-.19,.07]]){
+  const sps=raySprites(ray);
+  RAYS.forEach(([n,len,wid,spd,al0],j)=>{const sp=sps[j];
     c.save();c.rotate(t*spd);
-    for(let i=0;i<n;i++){const L=len*(.72+.28*Math.sin(t*1.5+i*1.7)),al=al0*(.55+.45*Math.sin(t*1.9+i*2.3));
-      const rg=c.createRadialGradient(0,0,0,0,0,L);rg.addColorStop(0,rgb(ray,0));const r0=Math.min(.4,42/L),r1=Math.min(.6,78/L);rg.addColorStop(r0,rgb(ray,0));rg.addColorStop(r1,rgb(ray,al));rg.addColorStop(Math.max(r1+.05,.75),rgb(ray,al*.4));rg.addColorStop(1,rgb(ray,0));c.fillStyle=rg;
-      for(const k of [1,.62,.3]){c.beginPath();c.moveTo(0,0);c.arc(0,0,L*(.85+.15*k),-wid*k,wid*k);c.closePath();c.fill()} // stacked wedges = feathered edges
+    for(let i=0;i<n;i++){const u=.72+.28*Math.sin(t*1.5+i*1.7),al=al0*(.55+.45*Math.sin(t*1.9+i*2.3));
+      const s=sp[Math.round(clamp((u-RAYU)/(1-RAYU))*(RAYN-1))];c.globalAlpha=a*al/RAYA;c.drawImage(s.cv,s.x,s.y,s.w,s.h);
       c.rotate(Math.PI*2/n)}
-    c.restore()}
+    c.restore()});
+  c.globalAlpha=a;
   // soft corona over the ray roots so nothing sharp meets the disc
   const br=1+.08*Math.sin(t*1.3);g=c.createRadialGradient(0,0,30,0,0,85*br);g.addColorStop(0,rgb(core,.5+.08*Math.sin(t*1.3)));g.addColorStop(.45,rgb(core,.22));g.addColorStop(1,rgb(core,0));c.fillStyle=g;c.beginPath();c.arc(0,0,85*br,0,7);c.fill();
   c.globalCompositeOperation='source-over';
@@ -295,8 +322,11 @@ function drawHills(c,P,t,day){
     const q=x.createLinearGradient(0,255,0,330);q.addColorStop(0,g0);q.addColorStop(.3,g1);q.addColorStop(1,g2);x.fillStyle=q;x.fill()});
   const dk=rgb(mix(P[3],[0,0,0],.3)),lt=rgb(mix(P[3],[230,255,180],.18*day+.04));
   c.lineWidth=1.1;c.lineCap='round';
-  for(const b of blades){const y=ridgeY(b.x)+2.5,sw=Math.sin(t*1.3+b.p)*1.2;
-    c.strokeStyle=b.d?dk:lt;c.beginPath();c.moveTo(b.x,y);c.quadraticCurveTo(b.x+b.l*.5,y-b.h*.6,b.x+b.l+sw,y-b.h);c.stroke()}
+  // F5: all dark blades in one path, all light blades in another (two strokes instead of one per blade)
+  for(const d of [true,false]){c.strokeStyle=d?dk:lt;c.beginPath();
+    for(const b of blades){if(b.d!==d)continue;const y=b.y,sw=Math.sin(t*1.3+b.p)*1.2;
+      c.moveTo(b.x,y);c.quadraticCurveTo(b.x+b.l*.5,y-b.h*.6,b.x+b.l+sw,y-b.h)}
+    c.stroke()}
   // shadow toward the edges so the grass sinks into the dark frame
   useLayer(c,shadeL,'edge',c=>{c.save();c.beginPath();c.moveTo(-20,H);for(let x=-20;x<=W+20;x+=6)c.lineTo(x,ridgeY(x)-14);c.lineTo(W+20,H);c.closePath();c.clip();
   const sh=c.createLinearGradient(0,0,W,0);sh.addColorStop(0,'rgba(8,4,16,.7)');sh.addColorStop(.35,'rgba(8,4,16,0)');sh.addColorStop(.72,'rgba(8,4,16,0)');sh.addColorStop(.9,'rgba(8,4,16,.6)');sh.addColorStop(1,'rgba(8,4,16,.8)');
