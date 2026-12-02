@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="library-35">
+<meta name="app-version" content="library-36">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -33,7 +33,9 @@ body{overscroll-behavior:none}
  background:url(img/shelf_plank.webp) center/100% 100%;box-shadow:0 8px 12px rgba(0,0,0,.75)}
 .shelf:nth-child(even)::after{transform:scaleX(-1)}   /* so neighbouring shelves don't look identical */
 .slot{display:flex;overflow:visible;flex-direction:column;align-items:center;min-width:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.slot .bk{width:var(--bw,110px);filter:drop-shadow(0 4px 3px rgba(0,0,0,.6))}
+.slot .bk{width:var(--bw,110px)}
+/* F11: the drop shadow is baked into img/book_ds.png (book art + 12px margin), so no live filter per book */
+.slot .bk-shadow{left:-7.947%;top:-6.704%;width:115.894%;height:113.408%}
 .slot:active .bk{transform:translateY(-4px) scale(1.03)}
 .slot .bk{transition:transform .15s}
 .slot .bk-ph span{font-size:11px}
@@ -151,6 +153,7 @@ function render() {
 }
 // put this shelf's books on it. A slot already showing the same book is kept (updated only if the book changed),
 // so a change to one book touches only that book and a wobbling fairy book stays put.
+const SHELF_BOOK = bookFrameHTML().replace('img/book.png', 'img/book_ds.png');
 function fill(sh, r) {
   sh._filled = true;
   const want = shown.slice(r * PER, r * PER + PER);
@@ -159,7 +162,7 @@ function fill(sh, r) {
     if (s && s._bid !== b.id) { const n = document.createElement('div'); sh.replaceChild(n, s); s = n; s.className = 'slot'; }
     if (!s) { s = document.createElement('div'); s.className = 'slot'; sh.appendChild(s); }
     if (!s._bid) {
-      s.innerHTML = '<div class="ttl"></div><div class="bk">' + bookFrameHTML() + '</div>';
+      s.innerHTML = '<div class="ttl"></div><div class="bk">' + SHELF_BOOK + '</div>';
       s._bid = b.id; s.onclick = () => location.href = 'book.html?id=' + encodeURIComponent(s._bid);
     }
     const sig = JSON.stringify(b);
