@@ -18,6 +18,7 @@ When asked "what's next?": propose the first unticked item below (one line on wh
 
 ## Plan (in order)
 - [x] **F16** Backups & snapshots stream one cover at a time; snapshots read only the newest (`safety.js` snapshot/list/makeZip, `store.js` backupWithCovers, `zip.js` make)
+- [ ] **Smooth updates** Clear saved pictures only when art changed; fetch new art in the background and switch only when ready (`home.js` version check / dropCode, `sw.js`)
 - [ ] **F1 + F2** Home sky: cache static backdrop (sky gradient, far ridge, haze, hill body) and the castle composite; redraw only when the palette changes (`scene.js` draw, drawCastleImg, drawHills)
 - [ ] **F6 + F7** Fairies: no full-screen redraw while hidden/idle; halo fills only its bounding box (`fairies.js` animate, drawBackground)
 - [ ] **F10** Library: render only shelves near the screen (windowing); update single books in place; keep fairy peek working (`library.html` render, `fairies.js` pickPeekBook)
@@ -27,5 +28,6 @@ When asked "what's next?": propose the first unticked item below (one line on wh
 - [ ] **F14** Light list store for lists/Home (needs IndexedDB upgrade + migration) (`store.js`, `home.js`)
 - [ ] **F17 + F18** Cover thumbnails for lists; lighter work on return to the app (`store.js` prepCover, `book-frame.js`, `home.js`, `scene.js` kick)
 - [ ] **F12 + F13 + tidy** Scroll-mask overlay, fewer flicker writes, `unobserve` on rebuild, smaller touch icon
+- [ ] **Smooth first launch** (before final release) Service worker downloads all files and pictures on first open; decode pictures off the main thread; intro stays until the art is ready (`sw.js` install, `intro.js`, `index.html`). Test: delete from Home Screen, re-add, open.
 
 Measure on real iPhones (review section 7) before and after the bigger items.
