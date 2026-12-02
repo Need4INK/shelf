@@ -1,5 +1,6 @@
 /* A tiny .zip maker and reader, for the backup file (books + covers in one file).
-   Zip.make([{ name, data: Uint8Array }]) → Blob   (stored, no squeezing: covers are already JPEG/PNG)
+   Zip.make([{ name, data: Uint8Array | Blob, crc? }]) → Blob   (stored, no squeezing: covers are already JPEG/PNG)
+     a Blob needs its crc (Zip.crc32 of its bytes); it is placed in the zip without copying its bytes into memory
    Zip.read(ArrayBuffer) → Promise<Map name → Uint8Array>   (also opens zips squeezed by other apps)
      every file's CRC-32 is checked; names of damaged ones are in map.bad (their data is null) */
 const Zip = (() => {
@@ -14,19 +15,21 @@ const Zip = (() => {
       date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
     let off = 0;
     for (const f of files) {
-      const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+      const name = enc.encode(f.name), data = f.data, isBlob = data instanceof Blob, size = isBlob ? data.size : data.length;
+      if (isBlob && typeof f.crc !== 'number') throw new Error('zip: missing crc for ' + f.name);
+      const crc = isBlob ? f.crc : crc32(data);
       const h = new DataView(new ArrayBuffer(30));
       h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
       h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true);
-      h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+      h.setUint32(18, size, true); h.setUint32(22, size, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
       parts.push(h.buffer, name, data);
       const c = new DataView(new ArrayBuffer(46));
       c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
       c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true);
-      c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true);
+      c.setUint32(20, size, true); c.setUint32(24, size, true); c.setUint16(28, name.length, true);
       c.setUint32(42, off, true);
       central.push(c.buffer, name);
-      off += 30 + name.length + data.length;
+      off += 30 + name.length + size;
     }
     const csize = central.reduce((s, p) => s + p.byteLength, 0);
     const e = new DataView(new ArrayBuffer(22));
@@ -65,5 +68,5 @@ const Zip = (() => {
     }
     return out;
   }
-  return { make, read };
+  return { make, read, crc32 };
 })();

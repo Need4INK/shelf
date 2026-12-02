@@ -17,7 +17,7 @@ Library ceiling: about 2,000 books.
 When asked "what's next?": propose the first unticked item below (one line on what and why), wait for a yes, read only the files/functions listed, implement, show the diff, and after approval commit and tick the box in this file in the same commit. One item (or one listed batch) per chat.
 
 ## Plan (in order)
-- [ ] **F16** Backups & snapshots stream one cover at a time; snapshots read only the newest (`safety.js` snapshot/list/makeZip, `store.js` backupWithCovers, `zip.js` make)
+- [x] **F16** Backups & snapshots stream one cover at a time; snapshots read only the newest (`safety.js` snapshot/list/makeZip, `store.js` backupWithCovers, `zip.js` make)
 - [ ] **F1 + F2** Home sky: cache static backdrop (sky gradient, far ridge, haze, hill body) and the castle composite; redraw only when the palette changes (`scene.js` draw, drawCastleImg, drawHills)
 - [ ] **F6 + F7** Fairies: no full-screen redraw while hidden/idle; halo fills only its bounding box (`fairies.js` animate, drawBackground)
 - [ ] **F10** Library: render only shelves near the screen (windowing); update single books in place; keep fairy peek working (`library.html` render, `fairies.js` pickPeekBook)

@@ -45,11 +45,21 @@ const Safety = (() => {
   /* valid snapshots, newest first (made in one transaction and marked complete, so a cut-off one never shows) */
   async function list() {
     const db = await open(), all = await tx(db, 'snaps', 'readonly', t => req(t.objectStore('snaps').getAll()));
-    return all.filter(s => s && s.complete === true && s.format === SNAP_FORMAT && Array.isArray(s.books) && s.hash).sort((a, b) => b.created - a.created);
+    return all.filter(ok).sort((a, b) => b.created - a.created);
+  }
+  const ok = s => s && s.complete === true && s.format === SNAP_FORMAT && Array.isArray(s.books) && s.hash;
+  /* the newest valid snapshot only (ids are creation times, so walk back from the last key) */
+  async function latest() {
+    const db = await open();
+    return tx(db, 'snaps', 'readonly', t => new Promise((res, rej) => {
+      const r = t.objectStore('snaps').openCursor(null, 'prev');
+      r.onsuccess = () => { const c = r.result; if (!c) return res(null); if (ok(c.value)) return res(c.value); c.continue(); };
+      r.onerror = () => rej(r.error);
+    }));
   }
   async function snapshot(reason = 'auto') {
     const { data, covers } = await Store.backupWithCovers();
-    const hash = await fingerprint(data.books, data.removed), last = (await list())[0];
+    const hash = await fingerprint(data.books, data.removed), last = await latest();
     if (last && last.hash === hash) { done(); return { skipped: true, snap: last }; }   // nothing changed since the last one
     const withPic = data.books.filter(b => covers.has(b.id));
     const created = Date.now(), json = JSON.stringify({ books: data.books, removed: data.removed });
@@ -108,8 +118,16 @@ const Safety = (() => {
   const nextSlot = () => (+ls('backup.slot') || 0) % 3 + 1;
   async function makeZip() {
     const { data, covers, missing } = await Store.backupWithCovers(), files = [{ name: 'backup.json', data: enc.encode(JSON.stringify(data, null, 2)) }];
-    for (const [id, bl] of covers) files.push({ name: 'covers/' + encodeURIComponent(id) + '.' + (EXT[bl.type] || 'jpg'), data: new Uint8Array(await bl.arrayBuffer()) });
-    const sums = {}; for (const f of files) sums[f.name] = await sha(f.data);
+    const sums = {}; sums['backup.json'] = await sha(files[0].data);
+    /* covers in groups of 20: read the bytes once for the checksums, then let them go; the zip holds the stored
+       picture itself (no copy), so memory stays at about one group at a time */
+    const list_ = [...covers], GROUP = 20;
+    for (let i = 0; i < list_.length; i += GROUP)
+      files.push(...await Promise.all(list_.slice(i, i + GROUP).map(async ([id, bl]) => {
+        const name = 'covers/' + encodeURIComponent(id) + '.' + (EXT[bl.type] || 'jpg'), bytes = new Uint8Array(await bl.arrayBuffer());
+        sums[name] = await sha(bytes);
+        return { name, data: bl, crc: Zip.crc32(bytes) };
+      })));
     const manifest = { app: 'Shelf', appVersion: appVersion(), backupFormat: ZIP_FORMAT, dbVersion: Store.DB_VERSION, created: new Date(data.saved).toISOString(),
       categories: ['books', 'wishlist', 'ratings', 'genres', 'covers', 'removed'], counts: counts(data.books, covers.size, data.removed),
       checksums: { algorithm: 'SHA-256', files: sums } };

@@ -156,11 +156,14 @@ const Store = (() => {
   const FORMATS = [2, 3];   // 3 = 2 + manifest.json with checksums (safety.js); same backup.json inside
   async function backupWithCovers() {
     const db = await open();
-    const [books, keys, blobs] = await tx(db, ['books', 'covers'], 'readonly', t => Promise.all([
-      req(t.objectStore('books').getAll()), req(t.objectStore('covers').getAllKeys()), req(t.objectStore('covers').getAll())]));
-    const all_ = new Map(keys.map((k, i) => [k, blobs[i]])), covers = new Map();
+    /* only the covers books use, fetched by id (not every stored picture at once) */
+    const [books, blobs] = await tx(db, ['books', 'covers'], 'readonly', t => req(t.objectStore('books').getAll()).then(books => {
+      const cs = t.objectStore('covers');
+      return Promise.all(books.map(b => hasPic(b.cover) ? req(cs.get(b.id)) : null)).then(blobs => [books, blobs]);
+    }));
+    const covers = new Map();
     let missing = 0;
-    for (const b of books) if (hasPic(b.cover)) { const bl = all_.get(b.id); if (bl) covers.set(b.id, bl); else missing++; }
+    books.forEach((b, i) => { if (!hasPic(b.cover)) return; if (blobs[i]) covers.set(b.id, blobs[i]); else missing++; });
     return { data: { app: 'shelf', format: FORMAT, saved: Date.now(), books, removed: gone() }, covers, missing };
   }
   /* restore — all or nothing: books, covers and removals go in ONE transaction, so a failure changes nothing.
