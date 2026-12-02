@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="backup-34">
+<meta name="app-version" content="backup-35">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -38,11 +38,15 @@ h1{font:italic 40px/1.1 "IM Fell English",Georgia,serif;color:#f1cf7c;text-shado
 .status{min-height:24px;text-align:center;font-size:16px;color:#f1cf7c;margin-top:8px}
 .status.err{color:#ff9a8a}
 .hidden{display:none}
-/* backup safety: status list, reminder, snapshots (same card, colours and buttons as above) */
-.facts{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:0;font-size:16px}
-.facts dt{opacity:.8}
-.facts dd{margin:0;text-align:right;color:#f1cf7c}
-.facts dd.bad{color:#ff9a8a}
+/* safety check list + automatic copies (same card, colours and buttons as above) */
+.checks{list-style:none;margin:0;padding:0}
+.checks li{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid rgba(232,190,140,.22);font-size:17px}
+.checks li:first-child{border-top:0}
+.checks .ic{flex:none;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 15px Georgia,serif}
+.checks .ok .ic{background:linear-gradient(180deg,#f3d29a,#d9a066);color:#2a1410}
+.checks .no .ic{background:#ff9a8a;color:#2a0a08}
+.checks .tx{flex:1}
+.checks small{display:block;opacity:.75;font-size:14px}
 .btn.alt{margin-top:10px;background:transparent;color:#f1cf7c;border:1.5px solid rgba(232,190,140,.6);box-shadow:none}
 .mini{flex:none;min-height:36px;padding:0 16px;border:0;border-radius:999px;background:linear-gradient(180deg,#f3d29a,#d9a066);color:#2a1410;font:600 16px "EB Garamond",Georgia,serif;cursor:pointer}
 .mini:disabled,.btn:disabled{opacity:.55}
@@ -53,13 +57,6 @@ h1{font:italic 40px/1.1 "IM Fell English",Georgia,serif;color:#f1cf7c;text-shado
 .card .note{font-size:15px;font-style:italic;opacity:.8}
 .card .one{margin:0 0 14px;text-align:center;font-size:19px;color:#f1cf7c}
 .card .one.bad{color:#ff9a8a}
-details.card summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between}
-details.card summary::-webkit-details-marker{display:none}
-details.card summary h2{margin:0}
-details.card summary::after{content:"▸";color:#f1cf7c;font-size:18px;transition:transform .2s}
-details.card[open] summary::after{transform:rotate(90deg)}
-details.card[open] summary{margin-bottom:12px}
-.card h3{margin:20px 0 6px;font:400 19px "IM Fell English SC",Georgia,serif;color:#f1cf7c}
 #tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding-bottom:env(safe-area-inset-bottom,0px);
  background:linear-gradient(transparent,#0d0310 calc(100% - env(safe-area-inset-bottom,0px)))}
 #tabbar .in{position:relative;width:calc(824px * var(--S,.4577));margin:0 auto}
@@ -150,27 +147,11 @@ body{padding:0}
   <button class="btn alt" id="pvCancel">Cancel</button>
   <p class="last" id="pvNote"></p>
 </div>
-<details class="card" id="more">
-  <summary><h2>Details</h2></summary>
-  <dl class="facts">
-    <dt>Last backup</dt><dd id="fBackup">…</dd>
-    <dt>Last snapshot</dt><dd id="fSnap">…</dd>
-    <dt>Snapshots</dt><dd id="fSnaps">…</dd>
-    <dt>Protected storage</dt><dd id="fPersist">…</dd>
-    <dt>Space used</dt><dd id="fSpace">…</dd>
-    <dt>Database</dt><dd id="fHealth">…</dd>
-  </dl>
-  <button class="btn alt hidden" id="errOk">Clear the failed-save notes</button>
-  <h3>Automatic snapshots</h3>
-  <p>Copies made on this phone about once a day (newest 5 kept). They are lost if Shelf is removed from the Home Screen or its website data is cleared — backup files are the real safety net.</p>
-  <ul class="snaps" id="snapList"></ul>
-  <button class="btn alt" id="snapNow">Make a snapshot now</button>
-  <h3>Check a backup file</h3>
-  <p>Checks a file is complete and undamaged. Nothing changes.</p>
-  <label class="btn alt" for="checkFile">Check a backup file</label>
-  <input type="file" id="checkFile" accept=".zip,application/zip,application/x-zip-compressed" class="hidden">
-  <p class="last" id="checkResult"></p>
-</details>
+<div class="card">
+  <h2>Safety check</h2>
+  <ul class="checks" id="checks"></ul>
+  <ul class="snaps hidden" id="snapList"></ul>
+</div>
 <div class="status" id="status" role="status"></div>
 </main></div>
 <script>/* the scrolling part starts right under the header */{const h=document.getElementById('hdr'),s=document.getElementById('scroll');const f=()=>s.style.setProperty('--top',Math.round(h.getBoundingClientRect().bottom)+'px');f();addEventListener('resize',f);if(window.ResizeObserver)new ResizeObserver(f).observe(h);if(document.fonts)document.fonts.ready.then(f);addEventListener('pageshow',f)}</script>
@@ -207,45 +188,44 @@ function showLast() {
   $('lastLine').textContent = !conf ? 'No backup yet' : old ? `Last backup: ${ago(conf)} — time for a new one` : `Last backup: ${ago(conf)} ✓`;
   $('lastLine').className = 'one' + (old && books.length ? ' bad' : '');
   $('lastRestore').textContent = r ? `Last restore: ${when(r)}` : '';
-  $('fBackup').textContent = conf ? when(conf) : 'None yet';
-}
+  }
+/* the safety check: each line ✓ or ✗ in plain words; everything in it runs by itself */
 async function showStatus() {
+  const rows = [], conf = confirmed();
+  rows.push([conf && Date.now() - conf <= 14 * DAY, 'Backup file', conf ? `Saved ${ago(conf)}` : 'None yet — tap Backup now']);
   try {
-    const snaps = await Safety.list(), err = Safety.lastError(), last = snaps[0];
-    $('fSnap').textContent = err && (!last || err.at > last.created) ? `Failed ${when(err.at).split(' ·')[0]}${/Quota/.test(err.msg) ? ' (storage full)' : ''}` : last ? `${when(last.created)}` : 'None yet';
-    $('fSnap').className = err && (!last || err.at > last.created) ? 'bad' : '';
-    $('fSnaps').textContent = `${snaps.length} of ${Safety.KEEP}`;
-    showSnaps(snaps);
-  } catch (e) { $('fSnap').textContent = 'Not available'; $('fSnaps').textContent = '—'; }
+    const h = await Store.health(), errs = Store.writeErrors().filter(e => Date.now() - e.at < 7 * DAY);
+    rows.push([!h.missing && !errs.length, 'Books saved on this phone',
+      errs.length ? `A save didn’t go through (${when(errs[errs.length - 1].at)})` : h.missing ? `${cv(h.missing)} missing` : `${bk(h.books)}, ${cv(h.covers)}`]);
+  } catch (e) { rows.push([false, 'Books saved on this phone', 'Can’t be opened']); }
   const st = await Safety.storage();
-  $('fPersist').textContent = st.persisted ? 'On' : !st.supported ? 'Not supported here' : st.asked ? 'Asked · not granted yet' : 'Not granted';
-  $('fPersist').className = st.persisted ? '' : 'bad';
-  $('fSpace').textContent = st.usage != null ? `${size(st.usage)}${st.quota ? ' of ' + size(st.quota) : ''}` : 'Unknown';
-  try {
-    const h = await Store.health(), errs = Store.writeErrors();
-    const bits = [h.missing ? `${cv(h.missing)} missing` : '', errs.length ? `${errs.length} failed save${errs.length > 1 ? 's' : ''} (last ${when(errs[errs.length - 1].at)})` : ''].filter(Boolean);
-    $('fHealth').textContent = bits.length ? bits.join(' · ') : `Good · ${bk(h.books)}, ${cv(h.covers)}`;
-    $('fHealth').className = bits.length ? 'bad' : ''; show('errOk', errs.length > 0);
-  } catch (e) { $('fHealth').textContent = 'Can’t be opened'; $('fHealth').className = 'bad'; }
+  rows.push([!!st.persisted, 'Protected from phone clean-up', st.persisted ? 'Yes' : 'Not yet — the iPhone decides; backup files cover this']);
+  let snaps = []; try { snaps = await Safety.list(); } catch (e) {}
+  const err = Safety.lastError(), failed = err && (!snaps[0] || err.at > snaps[0].created);
+  rows.push([snaps.length > 0 && !failed, 'Automatic copies', failed ? 'Last one failed' + (/Quota/.test(err.msg) ? ' (storage full)' : '') : snaps.length ? `${snaps.length}, newest ${ago(snaps[0].created)}` : 'The first one is made soon', snaps.length > 0]);
+  const ul = $('checks'); ul.textContent = '';
+  for (const [good, label, detail, more] of rows) {
+    const li = document.createElement('li'), ic = document.createElement('span'), tx = document.createElement('span'), sm = document.createElement('small');
+    li.className = good ? 'ok' : 'no'; ic.className = 'ic'; ic.textContent = good ? '✓' : '✗'; tx.className = 'tx'; tx.textContent = label; sm.textContent = detail; tx.appendChild(sm);
+    li.append(ic, tx);
+    if (more) { const b = document.createElement('button'); b.className = 'mini'; b.textContent = $('snapList').classList.contains('hidden') ? 'See' : 'Hide';
+      b.onclick = () => { const h = !$('snapList').classList.contains('hidden'); show('snapList', !h); b.textContent = h ? 'See' : 'Hide'; }; li.appendChild(b); }
+    ul.appendChild(li);
+  }
+  showSnaps(snaps);
 }
-$('errOk').onclick = () => { Store.clearWriteErrors(); showStatus(); };
 function showSnaps(snaps) {
   const ul = $('snapList'); ul.textContent = '';
-  if (!snaps.length) { const li = document.createElement('li'); li.innerHTML = '<span class="note">No snapshots yet.</span>'; ul.appendChild(li); return; }
   for (const s of snaps) {
     const li = document.createElement('li'), t = document.createElement('span'), sm = document.createElement('small'), b = document.createElement('button');
-    t.textContent = when(s.created); sm.textContent = `${bk(s.counts.books)} · ${cv(s.counts.covers)} · ${size(s.size)}${s.reason === 'before restore' ? ' · before a restore' : ''}`;
-    t.appendChild(sm); b.className = 'mini'; b.textContent = 'Restore';
-    b.onclick = async () => { status('Checking the snapshot…');
+    t.textContent = when(s.created); sm.textContent = `${bk(s.counts.books)} · ${cv(s.counts.covers)}`;
+    t.appendChild(sm); b.className = 'mini'; b.textContent = 'Go back';
+    b.onclick = async () => { status('Checking the copy…');
       try { const d = await Safety.snapData(s.id); preview({ snap: true, data: d.data, covers: d.covers, created: s.created, c: s.counts }); status(''); }
-      catch (e) { status((e && e.message) || 'This snapshot can’t be used.', true); } };
+      catch (e) { status((e && e.message) || 'This copy can’t be used.', true); } };
     li.append(t, b); ul.appendChild(li);
   }
 }
-$('snapNow').onclick = async () => { const b = $('snapNow'); b.disabled = true; status('Making a snapshot…');
-  try { const r = await Safety.snapshot('by hand'); status(r.skipped ? 'Nothing changed since the last snapshot.' : 'Snapshot made.'); }
-  catch (e) { status('Couldn’t make a snapshot' + (/Quota/.test(e && e.name) ? ' — the phone’s storage is full.' : '.'), true); }
-  b.disabled = false; showStatus(); };
 const refresh = () => load().then(() => { showLast(); showStatus(); });
 refresh(); Store.onChange(refresh); document.addEventListener('shelf-snap', showStatus);
 addEventListener('pageshow', e => { if (e.persisted) refresh(); });
@@ -274,29 +254,16 @@ function share(file) {
   });
 }
 
-/* Check a backup: changes nothing; a good file picked from Files counts as a saved backup */
 const sum = s => `${bk(s.books)} (${s.owned} owned, ${s.wishlist} wishlist) · ${cv(s.covers)}`;
-$('checkFile').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  $('checkResult').textContent = 'Checking…';
-  let r; try { r = await Safety.check(await f.arrayBuffer()); } catch (err) { r = { ok: false, problems: ['The file can’t be read.'], warnings: [] }; }
-  if (!r.ok) { $('checkResult').textContent = '✗ ' + r.problems.join(' '); return; }
-  const s = r.summary, old = s.created && s.created > confirmed();
-  if (s.created) confirm_(s.created);
-  $('checkResult').textContent = `✓ Good backup${s.created ? ' from ' + when(s.created) : ''}: ${sum(s)}. ` +
-    (s.checked === 'checksums' ? 'All checksums match.' : 'Older format — files checked.') + (r.warnings.length ? ' ' + r.warnings.join(' ') : '') + (old ? ' Noted as your last saved backup.' : '');
-  showLast();
-};
-
 /* Restore (file or snapshot): check → summary → Add or Replace → safety snapshot → one all-or-nothing change */
 let pv = null;
 function preview(p) {
   pv = p; const c = p.c, ul = $('pvList'); ul.textContent = '';
-  $('pvTitle').textContent = p.snap ? 'Restore this snapshot?' : 'Restore this backup?';
+  $('pvTitle').textContent = p.snap ? 'Go back to this copy?' : 'Restore this backup?';
   const items = [`Made ${p.created ? when(p.created) : 'at an unknown time'}${p.version ? ' · ' + p.version : ''}`, sum(c), ...(p.warnings || []), `Your collection now: ${bk(books.length)}`];
   for (const t of items) { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); }
   show('pvMerge', !p.snap); $('pvReplace').className = p.snap ? 'btn' : 'btn alt';
-  $('pvReplace').textContent = p.snap ? 'Go back to this snapshot' : 'Replace my collection'; p.sure = false; p.noSafe = false;
+  $('pvReplace').textContent = p.snap ? 'Go back to this copy' : 'Replace my collection'; p.sure = false; p.noSafe = false;
   $('pvNote').textContent = p.snap ? 'Your collection becomes exactly as it was then.' : 'Add: each book keeps its newest version; books you removed stay removed. Replace: your collection becomes exactly the backup.';
   [...$('preview').querySelectorAll('button')].forEach(b => b.disabled = false);
   show('preview', true); $('preview').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -310,10 +277,10 @@ $('pvReplace').onclick = () => {
 async function go(mode) {
   const p = pv; if (!p) return; const btns = [...$('preview').querySelectorAll('button')]; btns.forEach(b => b.disabled = true);
   if (!p.noSafe) {
-    status('Making a safety snapshot first…');
+    status('Saving a safety copy first…');
     try { await Safety.snapshot('before restore'); }
     catch (e) { p.noSafe = true; btns.forEach(b => b.disabled = false);
-      $('pvNote').textContent = 'A safety snapshot couldn’t be made (the phone’s storage may be full). Tap again only if you want to restore without one.';
+      $('pvNote').textContent = 'A safety copy couldn’t be made (the phone’s storage may be full). Tap again only if you want to restore without one.';
       status('Nothing was changed.', true); return; }
   }
   status('Restoring…');

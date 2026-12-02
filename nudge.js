@@ -1,6 +1,6 @@
 /* Home only: a gentle "time for a backup" note, shown once per app opening, after the intro has fully finished.
-   Shown only if the books changed since the last backup, the last backup is 7+ days old (or none yet, 7+ days after the
-   first book), and she didn't choose "Remind me in a week" less than a week ago.
+   Shown if there are books and no backup was ever made, or the books changed since the last backup and it is 7+ days old;
+   not when she chose "Remind me in a week" less than a week ago.
    "Backup now" opens the Share sheet straight from the tap (the file is packed while the note is on screen).
    Needs store.js; loads zip.js + safety.js only when the note is shown. */
 (() => {
@@ -11,10 +11,10 @@
   async function due() {
     try { if (sessionStorage.getItem('backup.nudged')) return false; } catch (e) {}
     const now = Date.now();
-    if ((+ls('backup.snooze') || 0) > now || !(+ls('backup.changes') > 0)) return false;
-    const books = await Store.all(); if (!books.length) return false;
-    const last = +ls('backup.confirmed') || Math.min(...books.map(b => b.added || b.edited || now));
-    return now - last >= WAIT;
+    if ((+ls('backup.snooze') || 0) > now) return false;
+    const books = await Store.all(), last = +ls('backup.confirmed') || 0; if (!books.length) return false;
+    if (!last) return true;   // never backed up: ask on every opening (unless "Remind me in a week")
+    return +ls('backup.changes') > 0 && now - last >= WAIT;
   }
   // after the intro is gone (or right away when it isn't shown), plus a moment so the Home settles first
   function afterIntro() {
@@ -22,6 +22,7 @@
   }
 
   function show() {
+    const last = +ls('backup.confirmed') || 0;
     try { sessionStorage.setItem('backup.nudged', '1'); } catch (e) {}
     const css = document.createElement('style');
     css.textContent = `#nudge{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(8,2,12,.55);opacity:0;transition:opacity .25s}
@@ -36,7 +37,7 @@
 #nudge .later{margin-top:10px;background:transparent;color:#f1cf7c;border:1.5px solid rgba(232,190,140,.6)}`;
     document.head.appendChild(css);
     const el = document.createElement('div'); el.id = 'nudge'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Backup');
-    el.innerHTML = `<div class="box"><h2>Time for a backup</h2><p>You’ve changed your collection since the last backup. Save a copy to Files or iCloud Drive to keep it safe.</p>
+    el.innerHTML = `<div class="box"><h2>Time for a backup</h2><p>${last ? 'You’ve changed your collection since the last backup.' : 'Your collection has no backup yet.'} Save a copy to Files or iCloud Drive to keep it safe.</p>
 <button class="go" disabled>Getting it ready…</button><button class="later">Remind me in a week</button></div>`;
     document.body.appendChild(el); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
     const go = el.querySelector('.go'), later = el.querySelector('.later'), msg = el.querySelector('p');
