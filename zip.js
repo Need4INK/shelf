@@ -1,6 +1,7 @@
 /* A tiny .zip maker and reader, for the backup file (books + covers in one file).
    Zip.make([{ name, data: Uint8Array }]) → Blob   (stored, no squeezing: covers are already JPEG/PNG)
-   Zip.read(ArrayBuffer) → Promise<Map name → Uint8Array>   (also opens zips squeezed by other apps) */
+   Zip.read(ArrayBuffer) → Promise<Map name → Uint8Array>   (also opens zips squeezed by other apps)
+     every file's CRC-32 is checked; names of damaged ones are in map.bad (their data is null) */
 const Zip = (() => {
   const T = new Uint32Array(256);
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; }
@@ -40,7 +41,7 @@ const Zip = (() => {
     return new Uint8Array(await new Response(s).arrayBuffer());
   }
   async function read(buf) {
-    const v = new DataView(buf), u = new Uint8Array(buf), out = new Map();
+    const v = new DataView(buf), u = new Uint8Array(buf), out = new Map(), bad = out.bad = [];
     let e = -1;
     for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
     if (e < 0) throw new Error('not a zip');
@@ -50,8 +51,16 @@ const Zip = (() => {
       const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true),
         nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), lo = v.getUint32(p + 42, true);
       const name = dec.decode(u.subarray(p + 46, p + 46 + nl));
+      const crc = v.getUint32(p + 16, true), full = v.getUint32(p + 24, true);
+      if (v.getUint32(lo, true) !== 0x04034b50) throw new Error('broken zip');
       const start = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true), raw = u.subarray(start, start + size);
-      if (!name.endsWith('/')) out.set(name, method === 0 ? raw : method === 8 ? await inflate(raw) : null);
+      if (!name.endsWith('/')) {
+        let d = null;
+        try { if (raw.length === size) d = method === 0 ? raw : method === 8 ? await inflate(raw) : null; } catch (e) {}
+        if (d && (d.length !== full || crc32(d) !== crc)) d = null;
+        if (!d) bad.push(name);
+        out.set(name, d);
+      }
       p += 46 + nl + xl + cl;
     }
     return out;

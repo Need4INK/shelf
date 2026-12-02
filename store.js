@@ -1,8 +1,8 @@
 /* Book storage on this phone (IndexedDB): the books, plus their covers downloaded as pictures.
    Shared by every page. Load before book-frame.js.
    Store.all() · get(id) · put(book[, mine]) · replaceAll(books) · remove(id) · unremove(book)
-   Store.restore(data, covers) — newest edit wins (book.edited / removed-list time)
-   Store.backupWithCovers() → { data, covers: Map id → Blob } (the .zip backup)
+   Store.restore(data, covers, mode) — one transaction; merge: newest edit wins; replace: becomes the backup
+   Store.backupWithCovers() → { data, covers: Map id → Blob, missing } · health() · writeErrors() (failed saves)
    Covers: no web links are ever kept. book.cover = 'pic:<time>' when a picture is saved on the phone, '' = plain mushroom cover.
    Store.findCover(book) → { blob, color } | null (Open Library by ISBN, then Google Books; 5 s in all; only what really downloads)
    Store.autoCover(id, found) · keepCover(id, blob) · prepCover(blob) · coverURL(id) · release(id) · finding(id) · onChange(fn)
@@ -27,12 +27,50 @@ const Store = (() => {
   let dbp = null;
 
   const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  /* every change is one transaction: done only when the phone confirms it (oncomplete); a failed or cut-off write
+     rejects, changes nothing, and is noted in 'shelf.writeErrors' (Backup page → Database health) */
+  const ERR = 'shelf.writeErrors', CHG = 'shelf.changes';
+  function logErr(where, e) {
+    try { const a = JSON.parse(localStorage.getItem(ERR) || '[]'); a.push({ at: Date.now(), where: String(where), msg: String((e && (e.name || e.message)) || e || 'aborted') });
+      localStorage.setItem(ERR, JSON.stringify(a.slice(-20))); } catch (x) {}
+  }
   function tx(db, stores, mode, fn) {
+    const rw = mode === 'readwrite';
     return new Promise((res, rej) => {
-      const t = db.transaction(stores, mode); let out;
-      Promise.resolve(fn(t)).then(v => { out = v; });
-      t.oncomplete = () => res(out); t.onerror = t.onabort = () => rej(t.error);
+      let t; try { t = db.transaction(stores, mode); } catch (e) { if (rw) logErr(stores, e); rej(e); return; }
+      let out, r;
+      try { r = fn(t); } catch (e) { try { t.abort(); } catch (x) {} }
+      Promise.resolve(r).then(v => { out = v; }, () => { try { t.abort(); } catch (x) {} });
+      t.oncomplete = () => { if (rw) counted(); res(out); };
+      t.onerror = () => rej(t.error || new Error('write failed'));
+      t.onabort = () => { if (rw) logErr(stores, t.error); rej(t.error || new Error('write cut off')); };
     });
+  }
+  /* automatic snapshots (safety.js, loaded only when one is due): about once a day when the app is opened and something
+     changed, or after 50 changes */
+  function counted() { let n = 0; try { n = (+localStorage.getItem(CHG) || 0) + 1; localStorage.setItem(CHG, n); } catch (e) {} if (n >= 50) snapDue(); }
+  function snapDue() {
+    if (typeof document === 'undefined') return;
+    let last = 0, n = 0; try { last = +localStorage.getItem('shelf.snapAt') || 0; n = +localStorage.getItem(CHG) || 0; } catch (e) { return; }
+    if (!(n >= 50 || (Date.now() - last >= 864e5 && (n > 0 || !last)))) return;
+    clearTimeout(snapDue.t); snapDue.t = setTimeout(() => {
+      const has = () => typeof Safety !== 'undefined', go = () => { if (has()) Safety.auto().catch(() => {}); };
+      if (has()) return go();
+      if (document.querySelector('script[src="safety.js"]')) return;   // still loading
+      const sc = document.createElement('script'); sc.src = 'safety.js'; sc.onload = go; document.head.appendChild(sc);
+    }, 6000);
+  }
+  /* ask once (then at most weekly while not granted) that the phone never clears the books; the answer is kept for the Backup page */
+  function protect() {
+    const st = navigator.storage; if (!st || !st.persisted) return;
+    let k = {}; try { k = JSON.parse(localStorage.getItem('shelf.persist') || '{}') || {}; } catch (e) {}
+    const keep = () => { try { localStorage.setItem('shelf.persist', JSON.stringify(k)); } catch (e) {} };
+    st.persisted().then(p => {
+      k.granted = p; k.checked = Date.now();
+      if (p || !st.persist || k.asked > Date.now() - 7 * 864e5) return keep();
+      k.asked = Date.now(); keep();
+      return st.persist().then(g => { k.granted = g; keep(); });
+    }).catch(() => {});
   }
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   function oldBooks() { try { const a = JSON.parse(localStorage.getItem(OLD) || '[]'); return Array.isArray(a) ? a.filter(Boolean) : []; } catch (e) { return []; } }
@@ -55,8 +93,7 @@ const Store = (() => {
         r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('books', { keyPath: 'id' }); d.createObjectStore('covers'); };
         r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
       }).then(migrate).then(cleanDemo);
-      dbp.catch(() => { dbp = null; });
-      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});  // ask the phone not to clear it
+      dbp.then(() => { protect(); snapDue(); }, e => { dbp = null; logErr('open', e); });
     }
     return dbp;
   }
@@ -111,50 +148,73 @@ const Store = (() => {
   async function unremove(b) { await put(b, false); }
 
   /* the .zip backup: the books + their saved cover pictures, so a restore needs no internet */
-  const FORMAT = 2;   // backups from before the no-links covers are not accepted
+  const FORMAT = 3;   // backups from before the no-links covers (format 1) are not accepted
+  const FORMATS = [2, 3];   // 3 = 2 + manifest.json with checksums (safety.js); same backup.json inside
   async function backupWithCovers() {
-    const books = await all(), covers = new Map();
-    for (const b of books) { if (!hasPic(b.cover)) continue; try { const bl = await getCoverBlob(b.id); if (bl) covers.set(b.id, bl); } catch (e) {} }
-    return { data: { app: 'shelf', format: FORMAT, saved: Date.now(), books, removed: gone() }, covers };
+    const db = await open();
+    const [books, keys, blobs] = await tx(db, ['books', 'covers'], 'readonly', t => Promise.all([
+      req(t.objectStore('books').getAll()), req(t.objectStore('covers').getAllKeys()), req(t.objectStore('covers').getAll())]));
+    const all_ = new Map(keys.map((k, i) => [k, blobs[i]])), covers = new Map();
+    let missing = 0;
+    for (const b of books) if (hasPic(b.cover)) { const bl = all_.get(b.id); if (bl) covers.set(b.id, bl); else missing++; }
+    return { data: { app: 'shelf', format: FORMAT, saved: Date.now(), books, removed: gone() }, covers, missing };
   }
-  /* restore: for each book the newest edit wins; books without an edit time lose to the phone's copy.
-     covers (from a .zip backup): id → picture; used for the books taken from the backup, and for books here that have no cover saved */
-  async function restore(data, covers) {
-    const list = data && data.format === FORMAT && Array.isArray(data.books) ? data.books : null;
+  /* restore — all or nothing: books, covers and removals go in ONE transaction, so a failure changes nothing.
+     mode 'merge': for each book the newest edit wins; books without an edit time lose to the phone's copy; removed stay removed.
+     mode 'replace': the collection becomes exactly the backup.
+     covers: id → picture; used for the books taken from the backup, and for books here that have no cover saved */
+  async function restore(data, covers, mode = 'merge') {
+    const list = data && FORMATS.includes(data.format) && Array.isArray(data.books) ? data.books.filter(b => b && b.id) : null;
     if (!list) throw new Error('not a backup');
+    covers = covers || new Map();
     const theirGone = data.removed || {};
+    const fix = b => { if (b.status !== 'wishlist') b.status = 'owned'; if (!GENRES.includes(b.genre)) b.genre = guessGenre(b);
+      if (!hasPic(b.cover) || !covers.has(b.id)) { b.cover = ''; delete b.color; } return b; };
+    const db = await open();
+    if (mode === 'replace') {
+      list.forEach(fix);
+      await tx(db, ['books', 'covers'], 'readwrite', t => { const bs = t.objectStore('books'), cs = t.objectStore('covers'); bs.clear(); cs.clear();
+        list.forEach(b => { bs.put(b); if (b.cover) cs.put(covers.get(b.id), b.id); }); });
+      const g = {}; for (const id in theirGone) g[id] = +theirGone[id] || 0; setGone(g);
+      [...urls.keys()].forEach(forget); changed();
+      return { added: list.length, updated: 0, removed: 0, keptAway: 0, replaced: true };
+    }
     const mine = new Map((await all()).map(b => [b.id, b])), myGone = gone();
     const put_ = [], del = [], n = { added: 0, updated: 0, removed: 0, keptAway: 0 };
     for (const b of list) {
-      if (!b || !b.id) continue;
       const have = mine.get(b.id), t = b.edited || 0;
       if (have) { if (t > (have.edited || 0)) { put_.push(b); n.updated++; } }
       else if (myGone[b.id] && myGone[b.id] >= t) n.keptAway++;
       else { put_.push(b); n.added++; delete myGone[b.id]; }
     }
+    const taken = new Set(put_.map(b => b.id));
     for (const id in theirGone) {
       const have = mine.get(id), when = +theirGone[id] || 0;
-      if (have && (have.edited || 0) < when && !put_.some(b => b.id === id)) { del.push(id); n.removed++; }
-      if (!have && !put_.some(b => b.id === id)) myGone[id] = Math.max(myGone[id] || 0, when);
+      if (have && (have.edited || 0) < when && !taken.has(id)) { del.push(id); n.removed++; }
+      if (!have && !taken.has(id)) myGone[id] = Math.max(myGone[id] || 0, when);
     }
-    put_.forEach(b => { if (b.status !== 'wishlist') b.status = 'owned'; if (!GENRES.includes(b.genre)) b.genre = guessGenre(b);
-      if (!hasPic(b.cover) || !(covers && covers.has(b.id))) { b.cover = ''; delete b.color; } });
-    const db = await open();
-    await tx(db, ['books', 'covers'], 'readwrite', t => {
-      put_.forEach(b => t.objectStore('books').put(b));
-      del.forEach(id => { t.objectStore('books').delete(id); t.objectStore('covers').delete(id); myGone[id] = +theirGone[id]; });
-    });
-    del.forEach(forget); setGone(myGone); changed();
-    const taken = new Set(put_.map(b => b.id));
-    for (const b of put_) if (b.cover) { try { await setCover(b.id, covers.get(b.id)); } catch (e) {} }
+    put_.forEach(fix);
     // books kept from the phone that have no cover saved yet: fill it from the backup (only if it is the same cover)
-    if (covers) for (const b of list) {
-      if (!b || taken.has(b.id) || !covers.has(b.id)) continue;
-      const have = mine.get(b.id); if (!have || !hasPic(have.cover) || have.cover !== b.cover) continue;
-      try { if (!(await getCoverBlob(b.id))) await setCover(b.id, covers.get(b.id)); } catch (e) {}
-    }
+    const fill = list.filter(b => !taken.has(b.id) && covers.has(b.id) && mine.has(b.id) && hasPic(mine.get(b.id).cover) && mine.get(b.id).cover === b.cover);
+    await tx(db, ['books', 'covers'], 'readwrite', t => {
+      const bs = t.objectStore('books'), cs = t.objectStore('covers');
+      put_.forEach(b => { bs.put(b); if (b.cover) cs.put(covers.get(b.id), b.id); });
+      del.forEach(id => { bs.delete(id); cs.delete(id); });
+      return Promise.all(fill.map(b => req(cs.count(b.id)).then(c => { if (!c) cs.put(covers.get(b.id), b.id); })));
+    });
+    del.forEach(id => { myGone[id] = +theirGone[id]; forget(id); }); put_.forEach(b => forget(b.id)); fill.forEach(b => forget(b.id));
+    setGone(myGone); changed();
     return n;
   }
+  /* Backup page: quick check that every saved cover is really there; and the failed-write notes */
+  async function health() {
+    const db = await open();
+    const [bs, ks] = await tx(db, ['books', 'covers'], 'readonly', t => Promise.all([req(t.objectStore('books').getAll()), req(t.objectStore('covers').getAllKeys())]));
+    const k = new Set(ks);
+    return { books: bs.length, covers: bs.filter(b => hasPic(b.cover) && k.has(b.id)).length, missing: bs.filter(b => hasPic(b.cover) && !k.has(b.id)).length };
+  }
+  function writeErrors() { try { return JSON.parse(localStorage.getItem(ERR) || '[]') || []; } catch (e) { return []; } }
+  function clearWriteErrors() { try { localStorage.removeItem(ERR); } catch (e) {} }
   /* save the whole list (Shelf page): also drops covers of books that are gone */
   async function replaceAll(books) {
     const db = await open(), keep = new Set(books.map(b => b.id));
@@ -275,5 +335,5 @@ const Store = (() => {
     autoCover(b.id, Promise.race([findCover(b), new Promise(r => setTimeout(() => r(null), t - Date.now()))]), t);
   }
 
-  return { all, get, put, remove, unremove, backupWithCovers, restore, replaceAll, coverURL, release, setCover, dropCover, hasPic, getCoverBlob, prepCover, keepCover, findCover, autoCover, resume, finding, onChange: f => listeners.push(f) };
+  return { all, get, put, remove, unremove, backupWithCovers, restore, health, writeErrors, clearWriteErrors, gone, DB_VERSION: 1, replaceAll, coverURL, release, setCover, dropCover, hasPic, getCoverBlob, prepCover, keepCover, findCover, autoCover, resume, finding, onChange: f => listeners.push(f) };
 })();
