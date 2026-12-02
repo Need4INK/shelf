@@ -99,6 +99,11 @@ const wxDrops=[],wxFlakes=[];
 for(let i=0;i<110;i++)wxDrops.push({x:Math.random()*(W+80),y:Math.random()*360-20,z:.4+Math.random()*.6});
 for(let i=0;i<80;i++)wxFlakes.push({x:Math.random()*W,y:Math.random()*360-20,z:.35+Math.random()*.65,p:Math.random()*6.3});
 let wxBolt=-1,wxNextBolt=6;
+// hidden demo (no UI): index.html#weather shows all seven in turn, 8 s each; #weather-rain (or -clear, -partly,
+// -overcast, -snow, -fog, -storm) holds one. Day and night still run as usual (the wand works too).
+let wxDemo=-2;
+function wxHash(){const m=/^#weather(?:-(\w+))?$/.exec(location.hash);wxDemo=!m?-2:!m[1]||typeof Weather==='undefined'?-1:Weather.NAMES.indexOf(m[1])}
+wxHash();addEventListener('hashchange',wxHash);
 // weather greys and darkens the scene colours (sky, mountains, castle, hills, haze); the moon keeps the real ones
 function wxPal(P,day,night){
   const g=wxV[1],fg=wxV[4],sn=wxV[3],ds=Math.min(1,g*.9+sn*.25),dk=1-g*(.2+.12*day);
@@ -694,7 +699,7 @@ function draw(){
   const alt=Math.sin(2*Math.PI*(vh-6.5)/24); // sun altitude, -1..1
   const day=ss(-.05,.15,alt),night=1-ss(-.2,.02,alt),warm=1-ss(.08,.45,Math.abs(alt));lastNight=night;lastAlt=alt;
   // weather: the forecast at the scene's moment, eased so changes are never sudden
-  if(typeof Weather!=='undefined')Weather.at(simMs,wxT);
+  if(typeof Weather!=='undefined'){if(wxDemo===-2)Weather.at(simMs,wxT);else Weather.sample(wxDemo>=0?wxDemo:Math.floor(t/8)%7,wxT)}
   {const e=Math.min(1,dt/1.2);for(let k=0;k<6;k++)wxV[k]+=(wxT[k]-wxV[k])*e}
   const P0=pal(vh),P=wxPal(P0,day,night),skyTop=rgb(P[0]);if(skyTop!==lastSkyTop){lastSkyTop=skyTop;document.documentElement.style.setProperty('--skyTop',skyTop)}
   const c=sx;

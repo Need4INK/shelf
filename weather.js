@@ -84,5 +84,8 @@ const Weather=(()=>{
 
   setTimeout(load,1200);   // after the scene is up
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-loadedAt>REFRESH)load()});   // reopened much later
-  return {load,at,classify,normalise,NAMES,get hours(){return hours}};
+  // a typical hour of each scenario (for the hidden demo: index.html#weather)
+  const SAMPLE=[[0,.05,0,0],[2,.45,0,0],[3,1,0,0],[63,.95,3,0],[73,.95,0,1.2],[45,.6,0,0],[95,1,8,0]];
+  function sample(i,out){const [c,cc,r,s]=SAMPLE[i],v=visual(i,c,cc,r,s);for(let k=0;k<6;k++)out[k]=v[k];return i}
+  return {load,at,sample,classify,normalise,NAMES,get hours(){return hours}};
 })();

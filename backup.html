@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="backup-36">
+<meta name="app-version" content="backup-37">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -55,6 +55,7 @@ h1{font:italic 40px/1.1 "IM Fell English",Georgia,serif;color:#f1cf7c;text-shado
 .snaps li small{display:block;opacity:.75;font-size:14px}
 .card ul.pv{margin:0 0 14px;padding-left:20px;font-size:16px}
 .card .note{font-size:15px;font-style:italic;opacity:.8}
+.credit{margin:22px 0 6px;text-align:center;font-size:13px;opacity:.55}.credit a{color:inherit}
 .card .one{margin:0 0 14px;text-align:center;font-size:19px;color:#f1cf7c}
 .card .one.bad{color:#ff9a8a}
 #tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding-bottom:env(safe-area-inset-bottom,0px);
@@ -153,6 +154,7 @@ body{padding:0}
   <ul class="snaps hidden" id="snapList"></ul>
 </div>
 <div class="status" id="status" role="status"></div>
+<p class="credit">Weather on Home: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p>
 </main></div>
 <script>/* the scrolling part starts right under the header */{const h=document.getElementById('hdr'),s=document.getElementById('scroll');const f=()=>s.style.setProperty('--top',Math.round(h.getBoundingClientRect().bottom)+'px');f();addEventListener('resize',f);if(window.ResizeObserver)new ResizeObserver(f).observe(h);if(document.fonts)document.fonts.ready.then(f);addEventListener('pageshow',f)}</script>
 <nav id="tabbar" aria-label="Sections">
