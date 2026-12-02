@@ -1,7 +1,7 @@
 /* Backup safety: automatic snapshots, the .zip backup file (with a manifest and checksums), and checking a backup.
    Needs store.js (and zip.js for .zip files). Loaded by the Backup page, and by store.js on any page when a snapshot is due.
    Safety.auto() · snapshot(reason) → { snap, skipped } · list() · snapData(id) → { data, covers }
-   Safety.makeZip() → { file, manifest, missing } · markShared(made) · Safety.check(arrayBuffer) → report (changes nothing) · storage()
+   Safety.makeZip() → { file (shelf_backup_1|2|3.zip), manifest, missing } · markShared(made) · Safety.check(arrayBuffer) → report (changes nothing) · storage()
    Snapshots live in their own IndexedDB 'shelf-snap' on this phone. They help after a mistake, NOT after Shelf is removed
    from the Home Screen or its website data is cleared (they go too) — only a saved .zip file survives that. */
 const Safety = (() => {
@@ -103,6 +103,9 @@ const Safety = (() => {
 
   /* the .zip backup: manifest.json + backup.json (same as format 2) + covers/<id>.jpg */
   const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  /* rolling names shelf_backup_1/2/3.zip: saving over the oldest keeps 3 in Files (the date is inside the file);
+     the slot moves on only when a backup really went through the Share sheet */
+  const nextSlot = () => (+ls('backup.slot') || 0) % 3 + 1;
   async function makeZip() {
     const { data, covers, missing } = await Store.backupWithCovers(), files = [{ name: 'backup.json', data: enc.encode(JSON.stringify(data, null, 2)) }];
     for (const [id, bl] of covers) files.push({ name: 'covers/' + encodeURIComponent(id) + '.' + (EXT[bl.type] || 'jpg'), data: new Uint8Array(await bl.arrayBuffer()) });
@@ -111,7 +114,7 @@ const Safety = (() => {
       categories: ['books', 'wishlist', 'ratings', 'genres', 'covers', 'removed'], counts: counts(data.books, covers.size, data.removed),
       checksums: { algorithm: 'SHA-256', files: sums } };
     files.unshift({ name: 'manifest.json', data: enc.encode(JSON.stringify(manifest, null, 2)) });
-    return { file: new File([Zip.make(files)], `shelf_backup_${day(new Date(data.saved))}.zip`, { type: 'application/zip' }), manifest, missing };
+    return { file: new File([Zip.make(files)], `shelf_backup_${nextSlot()}.zip`, { type: 'application/zip' }), manifest, missing };
   }
   /* open a backup file and check everything; changes nothing. report.ok → report.data / report.covers can be restored */
   async function check(buf) {
@@ -162,7 +165,7 @@ const Safety = (() => {
   /* a backup file went through the Share sheet: counts as the last backup; the Home note waits for new changes */
   function markShared(made) {
     const now = Date.now(); ls('backup.saved', String(now)); if ((made || now) > (+ls('backup.confirmed') || 0)) ls('backup.confirmed', String(made || now));
-    ls('backup.changes', '0'); ls('backup.snooze', null);
+    ls('backup.changes', '0'); ls('backup.snooze', null); ls('backup.slot', String(nextSlot()));
   }
   const lastError = () => { try { return JSON.parse(ls('shelf.snapError') || 'null'); } catch (e) { return null; } };
   return { markShared, auto, snapshot, list, snapData, prune, makeZip, check, storage, lastError, KEEP };
