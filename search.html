@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="search-11">
+<meta name="app-version" content="search-12">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -159,8 +159,12 @@ function fit(text, w) {
   for (let j = i; j >= 0; j = text.indexOf(w, j + 1)) if (isStart(text, j)) return 1;
   return 2;
 }
+// each book's folded title/subtitle/authors/series, made once per book (not on every letter typed);
+// a fresh list from the store brings new book objects, so edited books are folded again
+const folded = new WeakMap();
+const ff = b => { let f = folded.get(b); if (!f) folded.set(b, f = [b.title, b.subtitle, (b.authors || []).join(', '), b.series].map(x => fold(x).t)); return f; };
 function score(b, ws) {
-  const f = [b.title, b.subtitle, (b.authors || []).join(', '), b.series].map(x => fold(x).t);
+  const f = ff(b);
   let total = 0;
   for (const w of ws) {
     let best = 9;
@@ -200,9 +204,14 @@ function row(b, ws) {
   r.onclick = () => { remember($('q').value); location.href = 'book.html?id=' + encodeURIComponent(b.id); };
   return r;
 }
+// long result lists are drawn a page at a time: the first rows at once, more as she scrolls near the end
+const PAGE = 40;
+let more = null, moreFn = null;
+const io = window.IntersectionObserver ? new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && moreFn) moreFn(); }, { root: $('res'), rootMargin: '0px 0px 800px 0px' }) : null;
 function render() {
   const q = $('q').value, ws = words(q), out = $('out');
   $('clr').hidden = !q;
+  if (more) { io && io.unobserve(more); more = null; } moreFn = null;
   try { sessionStorage.setItem(LAST, q); } catch (e) {}
   out.innerHTML = '';
   const lists = $('lists').querySelectorAll('.chip');
@@ -225,11 +234,27 @@ function render() {
   if (which !== 'wishlist') groups.push(['In your Library', own]);
   if (which !== 'owned') groups.push(['On your Wishlist', wish]);
   let any = false;
+  const todo = [];   // headings and books, in the order they appear
   for (const [name, a] of groups) {
     if (!a.length) continue; any = true;
-    const h = document.createElement('h2'); h.innerHTML = esc(name) + '<small>' + a.length + '</small>'; out.appendChild(h);
-    a.forEach(x => out.appendChild(row(x.b, ws)));
+    todo.push({ h: name, n: a.length }); a.forEach(x => todo.push(x));
   }
+  let at = 0;
+  const step = () => {
+    const f = document.createDocumentFragment();
+    for (let n = 0; at < todo.length && (n < PAGE || !io); at++) {   // no observer (old phone): draw them all, as before
+      const x = todo[at];
+      if (x.h) { const h = document.createElement('h2'); h.innerHTML = esc(x.h) + '<small>' + x.n + '</small>'; f.appendChild(h); }
+      else { f.appendChild(row(x.b, ws)); n++; }
+    }
+    if (more) { io.unobserve(more); more.remove(); more = null; }
+    if (at < todo.length) {
+      more = document.createElement('div'); more.style.height = '1px'; f.appendChild(more);
+    }
+    out.appendChild(f);
+    if (more) io.observe(more);
+  };
+  moreFn = step; step();
   if (!any) {
     const t = q.trim(), where = which === 'owned' ? ' in your Library' : which === 'wishlist' ? ' on your Wishlist' : '';
     const d = document.createElement('div'); d.className = 'none';

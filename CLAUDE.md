@@ -22,7 +22,7 @@ When asked "what's next?": propose the first unticked item below (one line on wh
 - [x] **F1 + F2** Home sky: cache static backdrop (sky gradient, far ridge, haze, hill body) and the castle composite; redraw only when the palette changes (`scene.js` draw, drawCastleImg, drawHills)
 - [x] **F6 + F7** Fairies: no full-screen redraw while hidden/idle; halo fills only its bounding box (`fairies.js` animate, drawBackground)
 - [x] **F10** Library: render only shelves near the screen (windowing); update single books in place; keep fairy peek working (`library.html` render, `fairies.js` pickPeekBook)
-- [ ] **F15** Search: precomputed folded index, render first ~40 hits then more on scroll (`search.html` fold/score/render)
+- [x] **F15** Search: precomputed folded index, render first ~40 hits then more on scroll (`search.html` fold/score/render)
 - [ ] **F11** Flatten each book's static layers (bake drop shadow into art, test removing filter/blend) (`book-frame.css`, `library.html` .slot .bk)
 - [ ] **Small batch** F3 sun sprites, F4 moon cache, F5 one path for grass, F8 dust sprites, F9 time-based fairy motion (`scene.js`, `fairies.js`)
 - [ ] **F14** Light list store for lists/Home (needs IndexedDB upgrade + migration) (`store.js`, `home.js`)
