@@ -100,11 +100,25 @@ if(document.fonts)document.fonts.ready.then(()=>{const q=document.getElementById
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)showQuote()});
 
 /* ---------- offline + auto-update ---------- */
-const APP_VERSION='home-157';
-// a new version arrived: drop the saved pictures once so new art shows straight away
+const APP_VERSION='home-158';
+// fetch fresh copies of the saved pictures in the background; a picture is swapped only once its new copy
+// has fully arrived, and unchanged ones are left alone (the server answers 'not changed' cheaply).
+// Resolves true if any picture actually changed.
+function refreshArt(){
+  if(!('caches' in window))return Promise.resolve(false);
+  const tag=r=>r.headers.get('etag')||r.headers.get('last-modified')||'';
+  return caches.open('shelf-v3').then(c=>c.keys().then(ks=>Promise.all(ks.filter(k=>/\.(png|jpe?g|webp|gif|svg)$/i.test(new URL(k.url).pathname)).map(k=>
+    c.match(k).then(old=>fetch(k.url+'?check=1',{cache:'no-cache'}).then(async r=>{
+      if(!r.ok)return false;
+      const b=await r.blob();
+      if(old){const t=tag(r);if(t&&t===tag(old))return false;if(!t&&(await old.blob()).size===b.size)return false}
+      await c.put(k,new Response(b,{headers:r.headers}));return true
+    })).catch(()=>false))))).then(a=>a.includes(true)).catch(()=>false)
+}
+// a new version arrived: refresh the pictures once; reload only if new art actually came in
 try{const v=localStorage.getItem('home.ver');
   if(v!==APP_VERSION){localStorage.setItem('home.ver',APP_VERSION);
-    if(v&&'caches' in window)caches.open('shelf-v3').then(c=>c.keys().then(ks=>Promise.all(ks.filter(k=>/\.(png|jpe?g|webp|gif|svg)$/i.test(new URL(k.url).pathname)).map(k=>c.delete(k))))).then(d=>{if(d.length)location.reload()}).catch(()=>{})}}catch(e){}
+    if(v)refreshArt().then(ch=>{if(ch)location.reload()})}}catch(e){}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 // refresh every saved page file from the web, so the reload opens the new version (and it still works offline)
 function dropCode(){return 'caches' in window?caches.open('shelf-v3').then(c=>c.keys().then(ks=>Promise.all(ks.filter(k=>!/\.(png|jpe?g|webp|gif|svg|woff2?)$/i.test(new URL(k.url).pathname)).map(k=>fetch(k.url,{cache:'no-store'}).then(r=>r.ok?c.put(k,r):c.delete(k)).catch(()=>{}))))).catch(()=>{}):Promise.resolve()}
@@ -113,7 +127,7 @@ async function checkUpdate(){
     const html=await (await fetch('./?check='+Date.now(),{cache:'no-store'})).text();
     const m=html.match(/name="app-version" content="([^"]+)"/);
     if(m&&m[1]!==APP_VERSION){let tried='';try{tried=sessionStorage.getItem('home.reloadFor')||''}catch(e){}
-      if(tried!==m[1]){try{sessionStorage.setItem('home.reloadFor',m[1])}catch(e){}await dropCode();location.reload()}}
+      if(tried!==m[1]){try{sessionStorage.setItem('home.reloadFor',m[1])}catch(e){}await Promise.all([dropCode(),refreshArt()]);location.reload()}}
   }catch(e){}
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});

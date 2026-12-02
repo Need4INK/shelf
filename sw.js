@@ -2,7 +2,8 @@
 // Everything of our own (pictures, fonts, page code) is shown straight from the phone's copy
 // (instant, works offline) and refreshed quietly in the background for next time.
 // Update checks (?check=) always go to the network.
-// When Home sees a new app version it clears the saved pictures once (see index.html).
+// When Home sees a new app version it re-fetches the saved pictures and swaps in only the changed ones (see refreshArt in home.js).
+// Fresh fetches made by the page itself (?check= or cache:'no-store') bypass the saved copy, so they really get the new file.
 const CACHE = 'shelf-v3';
 const ASSET = /\.(png|jpe?g|webp|gif|svg|woff2?)$/i;
 
@@ -18,6 +19,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
 
   if (url.origin === location.origin) {
+    // the page asked for the fresh file (update checks, dropCode, refreshArt): go to the network, don't save here
+    if (url.searchParams.has('check') || req.cache === 'no-store') { e.respondWith(fetch(req)); return; }
     const key = url.origin + url.pathname;          // one saved copy per file, whatever the ?query
     if (ASSET.test(url.pathname)) {
       e.respondWith(caches.open(CACHE).then(async c => {
@@ -30,8 +33,6 @@ self.addEventListener('fetch', e => {
       }));
       return;
     }
-    const save = !url.searchParams.has('check');   // update checks are never saved
-    if (!save) { e.respondWith(fetch(req, { cache: 'no-store' })); return; }
     // page code: the saved copy straight away (taps feel instant), fresh copy saved in the background
     // for next time. When Home/Add see a new version they refresh all saved code and reload (see dropCode).
     e.respondWith(caches.open(CACHE).then(async c => {
