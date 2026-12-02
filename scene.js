@@ -4,6 +4,8 @@ const W=852,H=400,FW=150,FH=170,WICK={x:75,y:156}; // wick in flame-canvas coord
 const stage=document.getElementById('stage'),sky=document.getElementById('sky'),fl=document.getElementById('flame');
 const pkLight=document.getElementById('pkLight'),pkGlow=document.getElementById('pkGlow');
 const glow=document.getElementById('glow');
+// F13: the candle/pumpkin glows are big blend layers; write their opacity only when it moves by 1% or more (or reaches 0), so no restyle for steps nobody can see
+function setOp(el,v){if(v<=0?el._op!==0:!(Math.abs(v-el._op)<.01)){el._op=v<=0?0:v;el.style.opacity=v<=0?'0':v.toFixed(3)}}
 const sx=sky.getContext('2d'),fx=fl.getContext('2d');
 let S=1,SKYX=0,skyD=1,skyGen=0;   // skyGen: bumped on every re-fit so the cached backdrop layers are redrawn at the new size
 // the stage starts below the iPhone's notch / Dynamic Island; the sky colour fills the strip above it
@@ -828,10 +830,10 @@ function draw(){
   pkLit=pkWant?Math.min(1,pkLit+dt*.8):Math.max(0,pkLit-dt*1.4);
   if(want&&lit<1)lit=Math.min(1,lit+dt*.9);
   if(!want&&lit>0){lit=Math.max(0,lit-dt*1.6);if(lit===0)for(let i=0;i<10;i++)smoke.push({x:WICK.x+(Math.random()-.5)*3,y:WICK.y-4-i*6,r:3+i*.6,a:.9-i*.05,p:Math.random()*6})}
-  const fk=drawFlame(t,dt);glow.style.opacity=(lit*fk).toFixed(3);faceGlow.style.opacity=(lit*fk*.55).toFixed(3);bpFrame(dt,t);
+  const fk=drawFlame(t,dt);setOp(glow,lit*fk);setOp(faceGlow,lit*fk*.55);bpFrame(dt,t);
   // jack-o'-lantern: its own candle, lit together with the big one, flickering on its own rhythm
   const fl=clamp(noise(t*3.1+11)*.6+noise(t*5.3+3)*.4+.5),pulse=.5+.5*Math.sin(t*.9)*Math.sin(t*.31+1);
-  pkLight.style.opacity=(pkLit*(.62+.25*pulse+.13*fl)).toFixed(3);pkGlow.style.opacity=(pkLit*(.12+.38*pulse)*(.85+.15*fl)).toFixed(3);
+  setOp(pkLight,pkLit*(.62+.25*pulse+.13*fl));setOp(pkGlow,pkLit*(.12+.38*pulse)*(.85+.15*fl));
   // night only: each light that is out gently dims its side of the cards below (written only when it changes)
   const dl=(DIM*night*(1-lit)).toFixed(3),dr=(DIM*night*(1-pkLit)).toFixed(3);
   if(dl!==dimLv){dimLv=dl;dimL.style.opacity=dimSL.style.opacity=dl}if(dr!==dimRv){dimRv=dr;dimR.style.opacity=dimSR.style.opacity=dr}

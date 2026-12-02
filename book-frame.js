@@ -36,8 +36,22 @@ const bkLazy=(()=>{
     obs.set(root,o);return o};
   const watch=el=>{const root=scroller(el);if(!root)return false;const o=pair(root);o.near.unobserve(el);o.far.unobserve(el);o.near.observe(el);o.far.observe(el);return true};
   // lists build a book before putting it on the page: look for its scroller once it is there
-  return el=>{if(el.isConnected)return watch(el);requestAnimationFrame(()=>{if(!watch(el)&&el._bkLoad)el._bkLoad()});return true};
+  const lazy=el=>{if(el.isConnected)return watch(el);requestAnimationFrame(()=>{if(!watch(el)&&el._bkLoad)el._bkLoad()});return true};
+  lazy.drop=el=>obs.forEach(o=>{o.near.unobserve(el);o.far.unobserve(el)});
+  return lazy;
 })();
+/* a list removed these books from the page: stop watching them and free their covers
+   (a cover is kept if the same book is still shown elsewhere on the page, e.g. it just moved to the next slot) */
+function bkForget(root){
+  if(!root||!root.querySelectorAll)return;
+  const els=root.matches&&root.matches('[data-bid]')?[root]:[];els.push(...root.querySelectorAll('[data-bid]'));
+  els.forEach(el=>{
+    if(bkLazy)bkLazy.drop(el);clearTimeout(el._bkT);
+    const id=el.dataset.bid,on=!!el._bkFree;el._bkLoad=el._bkFree=null;el._bkBook=null;
+    // checked after the list has finished rebuilding, so a book that only moved keeps its picture (no flash)
+    if(on&&id&&typeof Store!=='undefined'&&Store.release)queueMicrotask(()=>{if(!document.querySelector('[data-bid="'+CSS.escape(id)+'"]'))Store.release(id)});
+  });
+}
 /* small spots (Library, Search…) take the cover's small copy: only when the spot is no bigger than it on this screen */
 function bkSmall(el){if(typeof Store==='undefined'||!Store.thumbURL)return false;const f=el.querySelector('.bk-frame');if(!f)return false;
   const r=f.getBoundingClientRect(),d=window.devicePixelRatio||1;return r.width>0&&r.width*d<=260&&r.height*d<=390}

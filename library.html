@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="library-37">
+<meta name="app-version" content="library-38">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -25,8 +25,12 @@ html{height:100%;overflow:hidden;overscroll-behavior:none}
 body{overscroll-behavior:none}
 .case::before{content:"";float:left;width:1px;margin-right:-1px;height:calc(100% + 1px)}
 .case{position:fixed;left:0;right:0;top:var(--top,180px);bottom:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none;
- box-sizing:border-box;padding:24px 8px calc(171px / 851 * 824 * var(--S,.4577) + env(safe-area-inset-bottom,0px) + 12px);
- -webkit-mask-image:linear-gradient(transparent 0,rgba(0,0,0,.35) 14px,#000 38px);mask-image:linear-gradient(transparent 0,rgba(0,0,0,.35) 14px,#000 38px)}
+ box-sizing:border-box;padding:24px 8px calc(171px / 851 * 824 * var(--S,.4577) + env(safe-area-inset-bottom,0px) + 12px)}
+/* F12: the soft fade at the top of the shelves. It used to be a mask on the scrolling case (re-composited while scrolling);
+   now a still strip above it paints the page background again (same gradient, same place), fading out over 38px. Looks the same. */
+#caseFade{position:fixed;left:0;right:0;top:var(--top,180px);height:38px;z-index:1;pointer-events:none;
+ background:radial-gradient(ellipse at 50% 0%,#3a1838 0%,#1a0a1e 55%,#0e0416 100%) 0 calc(0px - var(--top,180px)) / 100vw 100vh no-repeat;
+ -webkit-mask-image:linear-gradient(#000 0,rgba(0,0,0,.65) 14px,transparent 38px);mask-image:linear-gradient(#000 0,rgba(0,0,0,.65) 14px,transparent 38px)}
 .shelf{position:relative;box-sizing:border-box;min-height:calc(var(--bw,110px) * 179 / 151 + 26px);display:grid;grid-template-columns:repeat(var(--per,3),1fr);gap:0 2px;align-items:end;padding:6px 2px 0;margin-bottom:26px;
  background:radial-gradient(ellipse at 50% 100%,rgba(255,170,80,.12),transparent 70%)}
 .shelf::after{content:"";position:absolute;left:-8px;right:-8px;bottom:-9px;height:16px;border-radius:2px;
@@ -104,6 +108,7 @@ body{overscroll-behavior:none}
 <div class="rule" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M5 0L6.2 3.8 10 5 6.2 6.2 5 10 3.8 6.2 0 5 3.8 3.8z" fill="#f1cf7c"/></svg></div>
 </header>
 <div class="case" id="case"></div>
+<div id="caseFade" aria-hidden="true"></div>
 <nav id="tabbar" aria-label="Sections">
   <div class="in">
     <img src="img/tabbar_add.webp" width="851" height="171" alt="">
@@ -138,10 +143,10 @@ function render() {
   const c = $('case'); c.style.setProperty('--per', PER);
   shown = a;
   const rows = Math.max(3, Math.ceil(a.length / PER));       // three shelves to start, a new one for each new row
-  if (!a.length || wasEmpty) { near.disconnect(); far.disconnect(); c.innerHTML = ''; wasEmpty = !a.length; }   // the "empty" note is swapped out whole
+  if (!a.length || wasEmpty) { near.disconnect(); far.disconnect(); bkForget(c); c.innerHTML = ''; wasEmpty = !a.length; }   // the "empty" note is swapped out whole
   // every shelf (plank + glow) is always there, so the scroll length never changes; only the books on shelves
   // near the screen are built. Shelves keep their own height when empty, so nothing jumps.
-  while (c.children.length > rows) { const sh = c.lastElementChild; near.unobserve(sh); far.unobserve(sh); sh.remove(); }
+  while (c.children.length > rows) { const sh = c.lastElementChild; near.unobserve(sh); far.unobserve(sh); bkForget(sh); sh.remove(); }
   while (c.children.length < rows) { const sh = document.createElement('div'); sh.className = 'shelf'; c.appendChild(sh); near.observe(sh); far.observe(sh); }
   if (!a.length) {
     c.firstElementChild.innerHTML = '<div class="empty" style="grid-column:1/-1">' +
@@ -159,7 +164,7 @@ function fill(sh, r) {
   const want = shown.slice(r * PER, r * PER + PER);
   want.forEach((b, i) => {
     let s = sh.children[i];
-    if (s && s._bid !== b.id) { const n = document.createElement('div'); sh.replaceChild(n, s); s = n; s.className = 'slot'; }
+    if (s && s._bid !== b.id) { const n = document.createElement('div'); sh.replaceChild(n, s); bkForget(s); s = n; s.className = 'slot'; }
     if (!s) { s = document.createElement('div'); s.className = 'slot'; sh.appendChild(s); }
     if (!s._bid) {
       s.innerHTML = '<div class="ttl"></div><div class="bk">' + SHELF_BOOK + '</div>';
@@ -168,9 +173,9 @@ function fill(sh, r) {
     const sig = JSON.stringify(b);
     if (s._sig !== sig) { s._sig = sig; s.firstElementChild.textContent = b.title || ''; setBook(s.lastElementChild, b); }
   });
-  while (sh.children.length > want.length) sh.lastElementChild.remove();
+  while (sh.children.length > want.length) { const s = sh.lastElementChild; s.remove(); bkForget(s); }
 }
-function empty(sh) { if (!sh._filled) return; sh._filled = false; sh.textContent = ''; }
+function empty(sh) { if (!sh._filled) return; sh._filled = false; const old = [...sh.children]; sh.textContent = ''; old.forEach(bkForget); }
 const idx = sh => Array.prototype.indexOf.call($('case').children, sh);
 // fill shelves within a screen of the view; empty them again once they are 2½ screens away (frees the covers)
 const near = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && shown.length && !e.target._filled) fill(e.target, idx(e.target)); }),
@@ -180,7 +185,7 @@ const far = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecti
 // book size: as big as fits the width, but small enough that 3 shelves fit above the bottom bar
 function sizeBooks() {
   const c = $('case'), bar = document.querySelector('#tabbar .in').getBoundingClientRect();
-  c.style.setProperty('--top', Math.round($('hdr').getBoundingClientRect().bottom) + 'px');
+  document.body.style.setProperty('--top', Math.round($('hdr').getBoundingClientRect().bottom) + 'px');   // the case and its top fade
   const byW = Math.min(151, (c.clientWidth - 16 - 4 - (PER - 1) * 2) / PER * 1.06);   // the book picture has ~5% clear edge each side
   const byH = ((bar.top - c.getBoundingClientRect().top - 24 - 9 - 6 - 2 * 26) / 3 - 26) * 151 / 179;
   c.style.setProperty('--bw', Math.floor(Math.max(70, Math.min(byW, byH))) + 'px');
