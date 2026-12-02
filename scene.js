@@ -161,16 +161,26 @@ const PICS=[];const img=src=>{const i=new Image();i.src=src;PICS.push(i);return 
 const cShape=img('img/castle_shape.png'),cDay=img('img/castle_day.webp'),cLa=img('img/castle_lights_a.png'),cLb=img('img/castle_lights_b.png');
 const ready=i=>i.complete&&i.naturalWidth>0;
 const oc=document.createElement('canvas');oc.width=CW*2;oc.height=CH*2;const o=oc.getContext('2d');
-let ocKey='';   // the tinted castle is rebuilt only when its colours change
+let ocKey='',gc=null;   // the tinted castle is rebuilt only when its colours change; gc: grey copy of the day painting
+function greyDay(w,h){   // made once: the day castle in greys, same shape and edges
+  gc=document.createElement('canvas');gc.width=w;gc.height=h;const q=gc.getContext('2d');
+  q.drawImage(cDay,0,0,w,h);q.globalCompositeOperation='saturation';q.fillStyle='#808080';q.fillRect(0,0,w,h);
+  q.globalCompositeOperation='destination-in';q.drawImage(cDay,0,0,w,h);
+}
 function drawCastleImg(c,P,day,night,warm,t){
   const w=oc.width,h=oc.height,da=Math.round(day*255)/255,dOk=ready(cDay);
-  const k=rgb(P[4])+rgb(P[5],.38*warm*da)+rgb(P[6])+da+dOk;
+  // weather greys and darkens the day painting by the same amounts wxPal uses for the rest of the scene
+  const g=wxV[1],wg=Math.round(Math.min(1,g*.9+wxV[3]*.25)*255)/255,wd=Math.round(g*(.2+.12*day)*255)/255;
+  const k=rgb(P[4])+rgb(P[5],.38*warm*da)+rgb(P[6])+da+dOk+'|'+wg+'|'+wd;
   if(k!==ocKey){ocKey=k;
   o.globalAlpha=1;o.globalCompositeOperation='source-over';o.clearRect(0,0,w,h);
   o.drawImage(cShape,0,0,w,h);o.globalCompositeOperation='source-in';o.fillStyle=rgb(P[4]);o.fillRect(0,0,w,h); // night silhouette in scene colour
   o.globalCompositeOperation='source-over';
-  if(da>0&&dOk){o.globalAlpha=da;o.drawImage(cDay,0,0,w,h);o.globalAlpha=1}
+  if(da>0&&dOk){o.globalAlpha=da;o.drawImage(cDay,0,0,w,h);
+    if(wg>0){if(!gc)greyDay(w,h);o.globalAlpha=da*wg;o.drawImage(gc,0,0)}   // stormy / snowy: greyer
+    o.globalAlpha=1}
   o.globalCompositeOperation='source-atop';
+  if(da>0&&dOk&&wd>0){o.fillStyle=rgb([0,0,0],da*wd);o.fillRect(0,0,w,h)}   // stormy: darker, like the hills and sky
   if(da>0){o.fillStyle=rgb(P[5],.38*warm*da);o.fillRect(0,0,w,h)} // golden-hour warmth
   o.fillStyle=rgb(P[6],.16);o.fillRect(0,0,w,h);                      // a touch of distance haze
   o.globalCompositeOperation='source-over';
