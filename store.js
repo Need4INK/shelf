@@ -48,7 +48,11 @@ const Store = (() => {
   }
   /* automatic snapshots (safety.js, loaded only when one is due): about once a day when the app is opened and something
      changed, or after 50 changes */
-  function counted() { let n = 0; try { n = (+localStorage.getItem(CHG) || 0) + 1; localStorage.setItem(CHG, n); } catch (e) {} if (n >= 50) snapDue(); }
+  function counted() {
+    let n = 0; try { n = (+localStorage.getItem(CHG) || 0) + 1; localStorage.setItem(CHG, n);
+      localStorage.setItem('backup.changes', (+localStorage.getItem('backup.changes') || 0) + 1); } catch (e) {}   // changes since the last backup file (Home note)
+    if (n >= 50) snapDue();
+  }
   function snapDue() {
     if (typeof document === 'undefined') return;
     let last = 0, n = 0; try { last = +localStorage.getItem('shelf.snapAt') || 0; n = +localStorage.getItem(CHG) || 0; } catch (e) { return; }

@@ -1,7 +1,7 @@
 /* Backup safety: automatic snapshots, the .zip backup file (with a manifest and checksums), and checking a backup.
    Needs store.js (and zip.js for .zip files). Loaded by the Backup page, and by store.js on any page when a snapshot is due.
    Safety.auto() · snapshot(reason) → { snap, skipped } · list() · snapData(id) → { data, covers }
-   Safety.makeZip() → { file, manifest, missing } · Safety.check(arrayBuffer) → report (changes nothing) · storage()
+   Safety.makeZip() → { file, manifest, missing } · markShared(made) · Safety.check(arrayBuffer) → report (changes nothing) · storage()
    Snapshots live in their own IndexedDB 'shelf-snap' on this phone. They help after a mistake, NOT after Shelf is removed
    from the Home Screen or its website data is cleared (they go too) — only a saved .zip file survives that. */
 const Safety = (() => {
@@ -159,6 +159,11 @@ const Safety = (() => {
     try { k = JSON.parse(ls('shelf.persist') || '{}') || {}; } catch (e) {}
     return { supported: !!st.persisted, persisted, asked: k.asked || 0, usage: est ? est.usage : null, quota: est ? est.quota : null };
   }
+  /* a backup file went through the Share sheet: counts as the last backup; the Home note waits for new changes */
+  function markShared(made) {
+    const now = Date.now(); ls('backup.saved', String(now)); if ((made || now) > (+ls('backup.confirmed') || 0)) ls('backup.confirmed', String(made || now));
+    ls('backup.changes', '0'); ls('backup.snooze', null);
+  }
   const lastError = () => { try { return JSON.parse(ls('shelf.snapError') || 'null'); } catch (e) { return null; } };
-  return { auto, snapshot, list, snapData, prune, makeZip, check, storage, lastError, KEEP };
+  return { markShared, auto, snapshot, list, snapData, prune, makeZip, check, storage, lastError, KEEP };
 })();

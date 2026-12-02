@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="backup-33">
+<meta name="app-version" content="backup-34">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -46,16 +46,20 @@ h1{font:italic 40px/1.1 "IM Fell English",Georgia,serif;color:#f1cf7c;text-shado
 .btn.alt{margin-top:10px;background:transparent;color:#f1cf7c;border:1.5px solid rgba(232,190,140,.6);box-shadow:none}
 .mini{flex:none;min-height:36px;padding:0 16px;border:0;border-radius:999px;background:linear-gradient(180deg,#f3d29a,#d9a066);color:#2a1410;font:600 16px "EB Garamond",Georgia,serif;cursor:pointer}
 .mini:disabled,.btn:disabled{opacity:.55}
-.remind{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;padding:10px 10px 10px 16px;border-radius:18px;
- background:rgba(20,4,26,.6);border:1.5px solid rgba(232,190,140,.55);font-size:16px;line-height:1.3}
-.remind.hidden{display:none}
-.remind.l2{border-color:#e8a860}
-.remind.l3{border-color:#ff9a8a;color:#ffd6cc}
 .snaps{list-style:none;margin:0 0 4px;padding:0}
 .snaps li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid rgba(232,190,140,.22);font-size:16px}
 .snaps li small{display:block;opacity:.75;font-size:14px}
 .card ul.pv{margin:0 0 14px;padding-left:20px;font-size:16px}
 .card .note{font-size:15px;font-style:italic;opacity:.8}
+.card .one{margin:0 0 14px;text-align:center;font-size:19px;color:#f1cf7c}
+.card .one.bad{color:#ff9a8a}
+details.card summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between}
+details.card summary::-webkit-details-marker{display:none}
+details.card summary h2{margin:0}
+details.card summary::after{content:"▸";color:#f1cf7c;font-size:18px;transition:transform .2s}
+details.card[open] summary::after{transform:rotate(90deg)}
+details.card[open] summary{margin-bottom:12px}
+.card h3{margin:20px 0 6px;font:400 19px "IM Fell English SC",Georgia,serif;color:#f1cf7c}
 #tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding-bottom:env(safe-area-inset-bottom,0px);
  background:linear-gradient(transparent,#0d0310 calc(100% - env(safe-area-inset-bottom,0px)))}
 #tabbar .in{position:relative;width:calc(824px * var(--S,.4577));margin:0 auto}
@@ -126,31 +130,14 @@ body{padding:0}
 </header>
 <div id="scroll"><main>
 <div class="card">
-  <h2>Backup status</h2>
-  <div class="remind hidden" id="remind" role="status"><span id="remindText"></span><button class="mini" id="remindOk">Got it</button></div>
-  <dl class="facts">
-    <dt>Last saved backup</dt><dd id="fBackup">…</dd>
-    <dt>Last snapshot</dt><dd id="fSnap">…</dd>
-    <dt>Snapshots</dt><dd id="fSnaps">…</dd>
-    <dt>Protected storage</dt><dd id="fPersist">…</dd>
-    <dt>Space used</dt><dd id="fSpace">…</dd>
-    <dt>Database</dt><dd id="fHealth">…</dd>
-  </dl>
-  <button class="btn alt hidden" id="errOk">Clear the failed-save notes</button>
-</div>
-<div class="card">
   <h2>Save a backup</h2>
-  <p>Saves all your books, wishlist, ratings and covers in one file. Choose “Save to Files” and pick iCloud Drive or On My iPhone.</p>
+  <p class="one" id="lastLine">…</p>
+  <p>Saves all your books and covers in one file. Choose “Save to Files”, then iCloud Drive.</p>
   <button class="btn" id="exportBtn">Backup now</button>
-  <p class="last" id="lastSave"></p>
-  <div class="hidden" id="askSaved">
-    <p class="last">Did the file save to Files or iCloud Drive?</p>
-    <button class="btn alt" id="savedYes">Yes, I saved it</button>
-  </div>
 </div>
 <div class="card">
   <h2>Restore a backup</h2>
-  <p>Checks the file first and shows what is in it. Then you choose: add its books to yours, or replace your collection with it. A safety snapshot is made before anything changes.</p>
+  <p>Checks the file and shows what is in it before anything changes.</p>
   <label class="btn" for="importFile">Restore backup</label>
   <input type="file" id="importFile" accept=".zip,application/zip,application/x-zip-compressed" class="hidden">
   <p class="last" id="lastRestore"></p>
@@ -163,19 +150,27 @@ body{padding:0}
   <button class="btn alt" id="pvCancel">Cancel</button>
   <p class="last" id="pvNote"></p>
 </div>
-<div class="card">
-  <h2>Check a backup</h2>
-  <p>Opens a backup file and checks it is complete and undamaged. Nothing in your collection changes.</p>
-  <label class="btn" for="checkFile">Check a backup file</label>
-  <input type="file" id="checkFile" accept=".zip,application/zip,application/x-zip-compressed" class="hidden">
-  <p class="last" id="checkResult"></p>
-</div>
-<div class="card">
-  <h2>Automatic snapshots</h2>
-  <p>Copies of your collection made on this phone about once a day (the newest 5 are kept). They help after a mistake, but they are lost if Shelf is removed from the Home Screen or its website data is cleared — keep saving backup files too.</p>
+<details class="card" id="more">
+  <summary><h2>Details</h2></summary>
+  <dl class="facts">
+    <dt>Last backup</dt><dd id="fBackup">…</dd>
+    <dt>Last snapshot</dt><dd id="fSnap">…</dd>
+    <dt>Snapshots</dt><dd id="fSnaps">…</dd>
+    <dt>Protected storage</dt><dd id="fPersist">…</dd>
+    <dt>Space used</dt><dd id="fSpace">…</dd>
+    <dt>Database</dt><dd id="fHealth">…</dd>
+  </dl>
+  <button class="btn alt hidden" id="errOk">Clear the failed-save notes</button>
+  <h3>Automatic snapshots</h3>
+  <p>Copies made on this phone about once a day (newest 5 kept). They are lost if Shelf is removed from the Home Screen or its website data is cleared — backup files are the real safety net.</p>
   <ul class="snaps" id="snapList"></ul>
   <button class="btn alt" id="snapNow">Make a snapshot now</button>
-</div>
+  <h3>Check a backup file</h3>
+  <p>Checks a file is complete and undamaged. Nothing changes.</p>
+  <label class="btn alt" for="checkFile">Check a backup file</label>
+  <input type="file" id="checkFile" accept=".zip,application/zip,application/x-zip-compressed" class="hidden">
+  <p class="last" id="checkResult"></p>
+</details>
 <div class="status" id="status" role="status"></div>
 </main></div>
 <script>/* the scrolling part starts right under the header */{const h=document.getElementById('hdr'),s=document.getElementById('scroll');const f=()=>s.style.setProperty('--top',Math.round(h.getBoundingClientRect().bottom)+'px');f();addEventListener('resize',f);if(window.ResizeObserver)new ResizeObserver(f).observe(h);if(document.fonts)document.fonts.ready.then(f);addEventListener('pageshow',f)}</script>
@@ -204,31 +199,15 @@ const size = n => n == null ? '' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n
 let books = [];
 const load = () => Store.all().then(a => { books = a; $('count').textContent = a.length ? `${a.length} book${a.length > 1 ? 's' : ''} in your collection` : 'Keep your collection safe'; });
 
-/* three steps of a backup file: made → shared (the Share sheet finished) → confirmed (she said it saved, or checked the file) */
+/* the last backup = the last file that went through the Share sheet (or a good file she checked) */
 const confirmed = () => +ls('backup.confirmed') || 0;
 const confirm_ = t => { if (t > confirmed()) ls('backup.confirmed', String(t)); };
 function showLast() {
-  const made = +ls('backup.made') || 0, shared = +ls('backup.saved') || 0, conf = confirmed(), r = +ls('backup.restored') || 0;
-  $('lastSave').textContent = !made && !shared ? 'No backup made yet'
-    : shared > conf && shared >= made ? `Last shared: ${when(shared)} · not confirmed saved` : made > conf ? `Last made: ${when(made)} · not shared yet` : `Last saved: ${when(conf)}`;
-  $('lastRestore').textContent = r ? `Last restore: ${when(r)}` : 'Nothing restored yet';
-  $('fBackup').textContent = conf ? `${when(conf).split(' ·')[0]} · ${ago(conf)}` : 'None yet';
-  $('fBackup').className = !conf || Date.now() - conf > 14 * DAY ? 'bad' : '';
-  remind(conf);
-}
-/* reminders (this page only): 7 days gentle, 14 warning, 30 strong; "Got it" hides it until the next step */
-function remind(conf) {
-  if (!books.length) return show('remind', false);
-  const first = Math.min(...books.map(b => b.added || b.edited || Date.now())), age = (Date.now() - (conf || first)) / DAY;
-  let lvl = age >= 30 ? 3 : age >= 14 ? 2 : age >= 7 ? 1 : 0; if (!conf) lvl = Math.max(lvl, 1);
-  let ok = {}; try { ok = JSON.parse(ls('backup.remindOk') || '{}') || {}; } catch (e) {}
-  if (!lvl || (ok.conf === conf && ok.level >= lvl)) return show('remind', false);
-  const d = Math.floor(age);
-  $('remindText').textContent = !conf ? 'No backup file saved yet. Save one to Files or iCloud Drive to keep your collection safe.'
-    : lvl === 1 ? `It’s been ${d} days since your last saved backup. A fresh one keeps your newest books safe.`
-    : lvl === 2 ? `${d} days since your last backup — please save a new one soon.`
-    : `Over a month (${d} days) without a backup. Save one now so your collection isn’t at risk.`;
-  $('remind').className = 'remind l' + lvl; $('remindOk').onclick = () => { ls('backup.remindOk', JSON.stringify({ conf, level: lvl })); show('remind', false); };
+  const conf = confirmed(), r = +ls('backup.restored') || 0, old = !conf || Date.now() - conf > 14 * DAY;
+  $('lastLine').textContent = !conf ? 'No backup yet' : old ? `Last backup: ${ago(conf)} — time for a new one` : `Last backup: ${ago(conf)} ✓`;
+  $('lastLine').className = 'one' + (old && books.length ? ' bad' : '');
+  $('lastRestore').textContent = r ? `Last restore: ${when(r)}` : '';
+  $('fBackup').textContent = conf ? when(conf) : 'None yet';
 }
 async function showStatus() {
   try {
@@ -274,19 +253,18 @@ addEventListener('pageshow', e => { if (e.persisted) refresh(); });
 /* Backup now: manifest.json + backup.json + covers/<id>.jpg, named shelf_backup_<date>.zip */
 let made = 0;
 $('exportBtn').onclick = async () => {
-  const btn = $('exportBtn'); if (btn.disabled) return; btn.disabled = true; show('askSaved', false); status('Packing your books and covers…');
+  const btn = $('exportBtn'); if (btn.disabled) return; btn.disabled = true; status('Packing your books and covers…');
   let r;
   try { r = await Safety.makeZip(); }
   catch (err) { status('Could not make the backup.', true); btn.disabled = false; return; }
-  btn.disabled = false; made = Date.parse(r.manifest.created); ls('backup.made', String(made)); showLast();
+  btn.disabled = false; made = Date.parse(r.manifest.created); ls('backup.made', String(made));
   const c = r.manifest.counts;
   status(`Backup ready: ${bk(c.books)} · ${cv(c.covers)}${r.missing ? ` · ${r.missing} cover${r.missing > 1 ? 's' : ''} missing` : ''}`, !!r.missing);
   if (navigator.canShare && navigator.canShare({ files: [r.file] })) { share(r.file); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(r.file); a.download = r.file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   shared();
 };
-function shared() { ls('backup.saved', String(Date.now())); showLast(); show('askSaved', true); }
-$('savedYes').onclick = () => { confirm_(made || Date.now()); show('askSaved', false); showLast(); status('Thank you — your backup is noted as saved.'); };
+function shared() { Safety.markShared(made); showLast(); status('Backup saved ✓'); }
 // the iPhone only opens the Share menu straight after a tap; if packing the covers took too long, one more tap opens it
 function share(file) {
   navigator.share({ files: [file] }).then(shared).catch(err => {
