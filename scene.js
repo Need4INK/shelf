@@ -321,6 +321,7 @@ function drawDragon(c,d,t,dt,P){
 }
 
 /* ---------- candle ---------- */
+const DIM=.6,dimL=document.getElementById('dimL'),dimR=document.getElementById('dimR');let dimLv='',dimRv='';
 let lit=0,want=0,smoke=[],override=null,autoPrev=null,pkLit=0,pkWant=0,pkOverride=null;
 function drawFlame(t,dt){
   fx.clearRect(0,0,FW,FH);
@@ -765,6 +766,9 @@ function draw(){
   // jack-o'-lantern: its own candle, lit together with the big one, flickering on its own rhythm
   const fl=clamp(noise(t*3.1+11)*.6+noise(t*5.3+3)*.4+.5),pulse=.5+.5*Math.sin(t*.9)*Math.sin(t*.31+1);
   pkLight.style.opacity=(pkLit*(.62+.25*pulse+.13*fl)).toFixed(3);pkGlow.style.opacity=(pkLit*(.12+.38*pulse)*(.85+.15*fl)).toFixed(3);
+  // night only: each light that is out gently dims its side of the cards below (written only when it changes)
+  const dl=(DIM*night*(1-lit)).toFixed(3),dr=(DIM*night*(1-pkLit)).toFixed(3);
+  if(dl!==dimLv){dimLv=dl;dimL.style.opacity=dl}if(dr!==dimRv){dimRv=dr;dimR.style.opacity=dr}
 }
 // keep the loop alive when the page is reopened, restored or woken
 function kick(){if(Date.now()-lastFrame>700){last=performance.now()/1000;fit();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame)}}
