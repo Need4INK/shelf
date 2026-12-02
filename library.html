@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="library-34">
+<meta name="app-version" content="library-35">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -123,7 +123,7 @@ const qs = new URLSearchParams(location.search);
 const list = qs.get('list') === 'wishlist' ? 'wishlist' : 'owned';
 // ?genre=… (Home's genre tiles): owned books of that genre only
 const genre = list === 'owned' && GENRES.includes(qs.get('genre')) ? qs.get('genre') : null;
-let books = [];
+let books = [], shown = [], wasEmpty = false;
 const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function render() {
   const name = list === 'wishlist' ? 'My Wishlist' : 'My Library';
@@ -133,22 +133,47 @@ function render() {
   // a genre from Home shows under the title: "Fantasy · 2 books"
   const n = a.length ? `${a.length} book${a.length > 1 ? 's' : ''}` : '';
   $('count').textContent = genre ? (n ? `${genre} · ${n}` : genre) : (n || '\u00a0');
-  const c = $('case'); c.style.setProperty('--per', PER); c.innerHTML = '';
+  const c = $('case'); c.style.setProperty('--per', PER);
+  shown = a;
   const rows = Math.max(3, Math.ceil(a.length / PER));       // three shelves to start, a new one for each new row
-  for (let r = 0; r < rows; r++) {
-    const sh = document.createElement('div'); sh.className = 'shelf';
-    for (const b of a.slice(r * PER, r * PER + PER)) {
-      const s = document.createElement('div'); s.className = 'slot';
-      s.innerHTML = '<div class="ttl">' + esc(b.title) + '</div><div class="bk">' + bookFrameHTML() + '</div>';
-      setBook(s.querySelector('.bk'), b);
-      s.onclick = () => location.href = 'book.html?id=' + encodeURIComponent(b.id);
-      sh.appendChild(s);
-    }
-    if (!a.length && r === 0) sh.innerHTML = '<div class="empty" style="grid-column:1/-1">' +
+  if (!a.length || wasEmpty) { near.disconnect(); far.disconnect(); c.innerHTML = ''; wasEmpty = !a.length; }   // the "empty" note is swapped out whole
+  // every shelf (plank + glow) is always there, so the scroll length never changes; only the books on shelves
+  // near the screen are built. Shelves keep their own height when empty, so nothing jumps.
+  while (c.children.length > rows) { const sh = c.lastElementChild; near.unobserve(sh); far.unobserve(sh); sh.remove(); }
+  while (c.children.length < rows) { const sh = document.createElement('div'); sh.className = 'shelf'; c.appendChild(sh); near.observe(sh); far.observe(sh); }
+  if (!a.length) {
+    c.firstElementChild.innerHTML = '<div class="empty" style="grid-column:1/-1">' +
       (list === 'wishlist' ? 'Your wishlist is empty.' : genre ? `No ${esc(genre)} books on the shelves yet.` : 'No books on the shelves yet.') + '<br><a href="add.html">Add a book</a></div>';
-    c.appendChild(sh);
+    return;
   }
+  // the first three shelves are always filled (the fairies hide behind a book there); the rest only when near
+  for (let r = 0; r < rows; r++) { const sh = c.children[r]; if (r < 3 || sh._filled) fill(sh, r); }
 }
+// put this shelf's books on it. A slot already showing the same book is kept (updated only if the book changed),
+// so a change to one book touches only that book and a wobbling fairy book stays put.
+function fill(sh, r) {
+  sh._filled = true;
+  const want = shown.slice(r * PER, r * PER + PER);
+  want.forEach((b, i) => {
+    let s = sh.children[i];
+    if (s && s._bid !== b.id) { const n = document.createElement('div'); sh.replaceChild(n, s); s = n; s.className = 'slot'; }
+    if (!s) { s = document.createElement('div'); s.className = 'slot'; sh.appendChild(s); }
+    if (!s._bid) {
+      s.innerHTML = '<div class="ttl"></div><div class="bk">' + bookFrameHTML() + '</div>';
+      s._bid = b.id; s.onclick = () => location.href = 'book.html?id=' + encodeURIComponent(s._bid);
+    }
+    const sig = JSON.stringify(b);
+    if (s._sig !== sig) { s._sig = sig; s.firstElementChild.textContent = b.title || ''; setBook(s.lastElementChild, b); }
+  });
+  while (sh.children.length > want.length) sh.lastElementChild.remove();
+}
+function empty(sh) { if (!sh._filled) return; sh._filled = false; sh.textContent = ''; }
+const idx = sh => Array.prototype.indexOf.call($('case').children, sh);
+// fill shelves within a screen of the view; empty them again once they are 2½ screens away (frees the covers)
+const near = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && shown.length && !e.target._filled) fill(e.target, idx(e.target)); }),
+  { root: $('case'), rootMargin: '100% 0px' });
+const far = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting && idx(e.target) >= 3) empty(e.target); }),
+  { root: $('case'), rootMargin: '250% 0px' });
 // book size: as big as fits the width, but small enough that 3 shelves fit above the bottom bar
 function sizeBooks() {
   const c = $('case'), bar = document.querySelector('#tabbar .in').getBoundingClientRect();
