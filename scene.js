@@ -440,16 +440,21 @@ function buildClockSprite(res){
   paint(()=>{c.beginPath();c.arc(225,240,112,0,7)},CGILT,{bb:[113,128,337,352],n:120,m:9});
   paint(()=>{c.beginPath();c.arc(226,240,100,0,7);c.arc(226,240,90,0,7,true)},CGILT,{bb:[118,132,334,348],n:50,m:5,w:4});
   c.fillStyle=CINK;for(let i=0;i<36;i++){const a=i/36*6.283;c.beginPath();c.arc(226+Math.cos(a)*95,240+Math.sin(a)*95,1.6,0,7);c.fill()}
-  const FX=227,FY=240,FR=86;
-  c.save();c.beginPath();c.arc(FX,FY,FR,0,7);c.fillStyle='#d9bd85';c.fill();c.clip();
-  let g=c.createRadialGradient(FX-10,FY-10,FR*.45,FX,FY,FR);g.addColorStop(0,'rgba(150,95,40,0)');g.addColorStop(1,'rgba(120,70,30,.55)');c.fillStyle=g;c.fillRect(FX-FR,FY-FR,FR*2,FR*2);
-  for(let i=0;i<22;i++){const x=FX-FR+rnd()*FR*2,y=FY-FR+rnd()*FR*2,s=4+rnd()*14;g=c.createRadialGradient(x,y,0,x,y,s);g.addColorStop(0,'rgba(140,85,35,.22)');g.addColorStop(1,'rgba(140,85,35,0)');c.fillStyle=g;c.fillRect(x-s,y-s,s*2,s*2)}
+  c.save();c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-atop';c.fillStyle='rgba(50,12,45,.2)';c.fillRect(0,0,cv.width,cv.height);c.restore();   // same dim light as the shelf
+  // starry night face (bright, not dimmed: the clock's magic)
+  const FX=227,FY=240,FR=86,dot=(x,y,r,col,al)=>{const q=c.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,`rgba(${col},${al})`);q.addColorStop(1,`rgba(${col},0)`);c.fillStyle=q;c.fillRect(x-r,y-r,r*2,r*2)};
+  const star=(x,y,r)=>{c.fillStyle='#fff1c8';c.beginPath();c.moveTo(x,y-r);c.quadraticCurveTo(x+r*.15,y-r*.15,x+r,y);c.quadraticCurveTo(x+r*.15,y+r*.15,x,y+r);c.quadraticCurveTo(x-r*.15,y+r*.15,x-r,y);c.quadraticCurveTo(x-r*.15,y-r*.15,x,y-r);c.fill()};
+  c.save();c.beginPath();c.arc(FX,FY,FR,0,7);c.clip();
+  let g=c.createRadialGradient(FX-20,FY-25,5,FX,FY,FR);g.addColorStop(0,'#3a2a6a');g.addColorStop(1,'#160c30');c.fillStyle=g;c.fillRect(FX-FR,FY-FR,FR*2,FR*2);
+  dot(FX+18,FY-10,70,'150,110,230',.25);
+  for(let i=0;i<45;i++){const a=rnd()*6.28,r=rnd()*FR*.95;c.fillStyle=`rgba(255,240,200,${.3+rnd()*.6})`;c.beginPath();c.arc(FX+Math.cos(a)*r,FY+Math.sin(a)*r,.8+rnd()*1.4,0,7);c.fill()}
+  [[FX-34,FY-30,6],[FX+40,FY+26,5],[FX-18,FY+44,4],[FX+28,FY-46,4]].forEach(([x,y,r])=>{dot(x,y,r*3,'255,230,160',.5);star(x,y,r)});
+  c.beginPath();c.arc(FX,FY+38,13,0,7);c.arc(FX+6,FY+33,11,0,7,true);c.fillStyle='#f3dc9c';c.fill('evenodd');dot(FX,FY+38,28,'255,225,150',.25);
   c.restore();c.strokeStyle=CINK;c.lineWidth=4;c.beginPath();c.arc(FX,FY,FR,0,7);c.stroke();
-  c.strokeStyle='#5a3018';c.lineWidth=1.6;c.beginPath();c.arc(FX,FY,FR*.66,0,7);c.stroke();c.beginPath();c.arc(FX,FY,FR*.56,0,7);c.stroke();
-  c.fillStyle='#3a1c10';for(let i=0;i<60;i++){const a=i*Math.PI/30,r=FR*.61;if(i%5){c.beginPath();c.arc(FX+Math.sin(a)*r,FY-Math.cos(a)*r,1.3,0,7);c.fill()}else{c.save();c.translate(FX+Math.sin(a)*r,FY-Math.cos(a)*r);c.rotate(a);c.fillRect(-1.8,-5,3.6,10);c.restore()}}
+  c.strokeStyle='rgba(236,208,138,.7)';c.lineWidth=1.4;c.beginPath();c.arc(FX,FY,FR*.66,0,7);c.stroke();
+  c.fillStyle='#ecd08a';for(let i=0;i<60;i++){const a=i*Math.PI/30,r=FR*.61;c.beginPath();c.arc(FX+Math.sin(a)*r,FY-Math.cos(a)*r,i%5?1:2.2,0,7);c.fill()}
   c.font='700 27px "EB Garamond", Georgia, serif';c.textAlign='center';c.textBaseline='middle';
-  for(let i=1;i<=12;i++){const a=i*Math.PI/6;c.fillText(i,FX+Math.sin(a)*FR*.8,FY-Math.cos(a)*FR*.8+1)}
-  c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-atop';c.fillStyle='rgba(50,12,45,.2)';c.fillRect(0,0,cv.width,cv.height);   // same dim light as the shelf
+  for(let i=1;i<=12;i++){const a=i*Math.PI/6,x=FX+Math.sin(a)*FR*.8,y=FY-Math.cos(a)*FR*.8+1;dot(x,y,16,'255,220,140',.28);c.fillStyle='#f1d690';c.fillText(i,x,y)}
   return cv;
 }
 function drawClock(c){
@@ -458,6 +463,10 @@ function drawClock(c){
   // glow on the book behind
   let g=c.createRadialGradient(CLK[0],CLK[1],10,CLK[0],CLK[1],90);g.addColorStop(0,`rgba(214,160,255,${(.3+.1*Math.sin(clk.t*3))*u})`);g.addColorStop(1,'rgba(160,90,255,0)');
   c.fillStyle=g;c.fillRect(CLK[0]-90,CLK[1]-90,180,180);
+  // purple outer glow hugging the case, slowly breathing
+  const HX=FOOT[0]+11*CK*k,HY=FOOT[1]-160*CK*k,hb=.8+.12*Math.sin(clk.t*1.6);
+  g=c.createRadialGradient(HX,HY,37*k,HX,HY,70*k);g.addColorStop(0,`rgba(190,120,255,${hb*u})`);g.addColorStop(.45,`rgba(190,120,255,${hb*.4*u})`);g.addColorStop(1,'rgba(190,120,255,0)');
+  c.fillStyle=g;c.beginPath();c.arc(HX,HY,70*k,0,7);c.fill();
   // grows up from its feet; photo coords from here on (feet at 215,385)
   c.translate(FOOT[0],FOOT[1]);c.scale(CK*k,CK*k);c.translate(-215,-385);
   const res=Math.max(.5,CK*tcD*1.15);
@@ -466,10 +475,10 @@ function drawClock(c){
   c.lineCap='round';c.lineJoin='round';
   const hz=clk.on?Math.sin(clk.t*40)*3*(Math.sin(clk.t*1.3)>.92?1:0):0;   // now and then the hammer rattles
   c.strokeStyle=CINK;c.lineWidth=9;c.beginPath();c.moveTo(225,102);c.lineTo(225+hz,86);c.stroke();c.strokeStyle=CGD[1];c.lineWidth=4.5;c.stroke();cBall(c,225+hz,82,9,CGD);
-  // hands follow the fast day (spade hands, dark ink)
+  // hands follow the fast day (gilt spade hands)
   const FX=227,FY=240,FR=86,h=demoH,ha=(h%12)/12*Math.PI*2,ma=(h%1)*Math.PI*2;
-  const hand=(a,len,w)=>{c.save();c.translate(FX,FY);c.rotate(a);c.fillStyle='#24100c';c.beginPath();
-    c.moveTo(-w*.5,16);c.lineTo(-w*.6,0);c.lineTo(-w*.3,-len*.62);c.bezierCurveTo(-w*2.2,-len*.66,-w*1.4,-len*.86,0,-len);c.bezierCurveTo(w*1.4,-len*.86,w*2.2,-len*.66,w*.3,-len*.62);c.lineTo(w*.6,0);c.lineTo(w*.5,16);c.closePath();c.fill();c.restore()};
+  const hand=(a,len,w)=>{c.save();c.translate(FX,FY);c.rotate(a);c.fillStyle='#e2c27a';c.strokeStyle=CINK;c.lineWidth=2.5;c.beginPath();
+    c.moveTo(-w*.5,16);c.lineTo(-w*.6,0);c.lineTo(-w*.3,-len*.62);c.bezierCurveTo(-w*2.2,-len*.66,-w*1.4,-len*.86,0,-len);c.bezierCurveTo(w*1.4,-len*.86,w*2.2,-len*.66,w*.3,-len*.62);c.lineTo(w*.6,0);c.lineTo(w*.5,16);c.closePath();c.fill();c.stroke();c.restore()};
   hand(ha,FR*.52,6);hand(ma,FR*.8,4.5);cBall(c,FX,FY,8,CGD);
   // old glass: one faint dull streak
   c.save();c.beginPath();c.arc(FX,FY,FR,0,7);c.clip();c.strokeStyle='rgba(255,245,220,.13)';c.lineWidth=14;c.beginPath();c.arc(FX+20,FY+20,FR*1.05,3.6,4.5);c.stroke();c.restore();
