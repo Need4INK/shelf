@@ -11,12 +11,7 @@ Shelf is an iPhone Home Screen PWA (baseline iPhone 12, also iPhone 17). Plain H
 - Show the diff and get approval before committing or pushing.
 
 ## Status
-Performance plan (review F1–F18 + smooth first launch) is fully done, Dec 2026 (last: 3809f4a, home-166). Review: https://claude.ai/artifact/A2jcruvf4KzoWVFqum33jP. Library ceiling: about 2,000 books.
-
-## Next
-No open plan items. New work: one small task per chat; read only the code it needs (`grep -n` first).
-
-Measure on real iPhones (review section 7) before and after the bigger items.
+Performance plan (F1–F18) done Dec 2026; review: https://claude.ai/artifact/A2jcruvf4KzoWVFqum33jP. Ceiling ~2,000 books. No open plan items: one small task per chat; read only the code it needs (`grep -n` first).
 
 ## Measuring the intro
 Open https://need4ink.github.io/shelf/#introperf in a new Safari tab (Low Power Mode off: it caps Safari at 30 fps). A report lists slow frames and what happened just before; Copy, paste into chat. Measure before guessing.
