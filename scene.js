@@ -414,7 +414,7 @@ function drawFlame(t,dt){
 /* ---------- magic wand ---------- */
 const fxc=document.getElementById('fx'),gx=fxc.getContext('2d'),FXW=852,FXH=620;
 window.__fxResize=d=>{fxc.width=Math.round(FXW*d);fxc.height=Math.round(FXH*d);gx.setTransform(d,0,0,d,0,0)};window.__fxResize(Math.min(devicePixelRatio||1,3)*S);
-const wAnim=document.getElementById('wandAnim'),wShadow=document.getElementById('wandShadow');
+const wGlowEl=document.getElementById('wandGlow'),wAnim=document.getElementById('wandAnim'),wShadow=document.getElementById('wandShadow');
 const wGlows=[...document.querySelectorAll('#wandAnim circle')].filter(c=>c.getAttribute('fill')==='url(#glowP)');
 const wGlowR=wGlows.map(c=>+c.getAttribute('r'));
 const PIV=[640,441];                       // grip, near the handle
@@ -541,12 +541,13 @@ function drawClock(c){
 function wandFrame(dt){
   if(wand){
     wand.t+=dt;const p=pose(wand.t);
-    if(!p){wand=null;wAnim.removeAttribute('transform');wShadow.setAttribute('opacity','.7');wGlows.forEach((c,i)=>c.setAttribute('r',wGlowR[i]))}
+    if(!p){wand=null;wAnim.removeAttribute('transform');wShadow.setAttribute('opacity','.7');wGlows.forEach((c,i)=>c.setAttribute('r',wGlowR[i]));wGlowEl.style.transform=''}
     else{
       wAnim.setAttribute('transform',`translate(${p[1].toFixed(2)} ${p[2].toFixed(2)}) rotate(${p[0].toFixed(2)} ${PIV[0]} ${PIV[1]})`);
       wShadow.setAttribute('opacity',(.7*Math.max(.15,1+p[2]/60)).toFixed(3));
       wGlows.forEach((c,i)=>c.setAttribute('r',(wGlowR[i]*p[3]).toFixed(1)));
       const tip=tipAt(p);wandTip=tip;
+      wGlowEl.style.transform=`translate(${(tip[0]-TIP0[0]).toFixed(1)}px,${(tip[1]-TIP0[1]).toFixed(1)}px) scale(${(.6+.4*p[3]).toFixed(2)})`;
       if(wand.t>.3&&wand.t<1.68){emitAcc+=dt*70;while(emitAcc>1){emitAcc--;sparkle(tip[0]+(Math.random()-.5)*6,tip[1]+(Math.random()-.5)*6,false)}}
       if(!wand.poofed&&wand.t>=1.68&&wand.toggle){wand.poofed=true;
         if(wandCycle)scrubbing=!scrubbing;
@@ -837,6 +838,8 @@ function draw(){
   // night only: each light that is out gently dims its side of the cards below (written only when it changes)
   const dl=(DIM*night*(1-lit)).toFixed(3),dr=(DIM*night*(1-pkLit)).toFixed(3);
   if(dl!==dimLv){dimLv=dl;dimL.style.opacity=dimSL.style.opacity=dl}if(dr!==dimRv){dimRv=dr;dimR.style.opacity=dimSR.style.opacity=dr}
+  // the wand's crystal: a faint glow by day, stronger at night, brightest with the candle and pumpkin out
+  setOp(wGlowEl,.14*(1-night)+night*(.5+.5*(1-(lit+pkLit)/2)));
 }
 // keep the loop alive when the page is reopened, restored or woken
 // same size: no re-fit, but the cached sky layers are still repainted (iOS may have wiped them while away)
