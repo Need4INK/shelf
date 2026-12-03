@@ -5,7 +5,7 @@
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="a48">
+<meta name="app-version" content="a49">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Add Book</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -101,7 +101,9 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}
 /* the same book is already here: a glowing note at the top of "Is this your book?" that slowly pulses */
 .dup{display:flex;gap:10px;align-items:center;margin:0 0 14px;padding:12px 14px;border-radius:14px;font-size:16px;line-height:1.35;--glow:255,120,110;animation:dupPulse 1.8s ease-in-out infinite}
 .dup svg{flex:none;width:26px;height:26px}
-.sdesc{margin:14px 0 0;font-size:16px;line-height:1.4;color:#e8d9bd;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.sdesc{margin:14px 0 0;font-size:16px;line-height:1.4;color:#e8d9bd;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.sdesc.open{display:block}
+.smore{display:block;margin:8px 0 0;color:#e0c79e;font:italic 400 16px "EB Garamond",Georgia,serif;text-decoration:underline;text-decoration-color:rgba(224,199,158,.5);text-underline-offset:3px}
 .dup b{color:#fff;font-weight:600}
 .dup a{color:var(--accent)}
 .dup.own{background:rgba(120,20,40,.55);border:1.5px solid #ff9a8a;color:#ffd9d0}
@@ -177,7 +179,7 @@ body{height:100vh;min-height:0;box-sizing:border-box;overflow:hidden;padding-bot
 <header id="hdr">
   <h1>Add Book</h1>
   <p id="count">Your book catalog</p>
-  <p style="font-size:12px;opacity:.5">a48</p>
+  <p style="font-size:12px;opacity:.5">a49</p>
   <div class="rule" id="steps" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M5 0L6.2 3.8 10 5 6.2 6.2 5 10 3.8 6.2 0 5 3.8 3.8z" fill="#f1cf7c"/></svg><svg viewBox="0 0 10 10"><path d="M5 0L6.2 3.8 10 5 6.2 6.2 5 10 3.8 6.2 0 5 3.8 3.8z" fill="#f1cf7c"/></svg><svg viewBox="0 0 10 10"><path d="M5 0L6.2 3.8 10 5 6.2 6.2 5 10 3.8 6.2 0 5 3.8 3.8z" fill="#f1cf7c"/></svg></div>
 </header>
 <div id="scroll"><main>
@@ -380,7 +382,8 @@ function showBook(b) {
       <div><h3>${esc(b.title || 'Untitled')}</h3>${b.subtitle ? `<div class="sub">${esc(b.subtitle)}</div>` : ''}
       <div class="by">${esc((b.authors || []).join(', ') || 'Unknown author')}</div>
       ${facts(b).length ? `<dl>${facts(b).map(f => `<dt>${f[0]}</dt><dd>${esc(f[1])}</dd>`).join('')}</dl>` : ''}</div></div>
-    ${sugKey && b.description ? `<p class="sdesc">${esc(String(b.description).replace(/<[^>]+>/g, ''))}</p>` : ''}
+    ${sugKey ? `<p class="sdesc"${b.description ? '' : ' hidden'}>${esc(sugText(b.description))}</p>` : ''}
+    ${/^\/works\/OL\d+W$/.test(sugKey || '') ? `<a class="smore" href="https://openlibrary.org${sugKey}" target="_blank" rel="noopener">More about this book on Open Library ›</a>` : ''}
     ${sugKey ? '' : `<div class="lbl">In my collection</div>
     <div class="seg" id="list"><button data-v="owned" aria-pressed="${list === 'owned'}">Owned</button><button data-v="wishlist" aria-pressed="${list === 'wishlist'}">Wishlist</button></div>`}
     <div class="lbl">Genre</div>
@@ -413,9 +416,19 @@ function showBook(b) {
   if (sugKey) $('nopeBtn').onclick = () => { let h = []; try { h = JSON.parse(localStorage.getItem('suggest.hidden')) || []; } catch (e) {}
     h.push(sugKey); try { localStorage.setItem('suggest.hidden', JSON.stringify(h.slice(-300))); } catch (e) {} location.href = './'; };
   else r.querySelector('.other').onclick = () => { status(''); show('s1'); };
-  $('addBtn').onclick = () => addBook({ ...b, series: $('aSeries').value.trim(), seriesNo: $('aSeriesNo').value.trim() }, list, genre);
+  if (sugKey) r.querySelector('.sdesc').onclick = e => e.currentTarget.classList.toggle('open');   // tap: the whole description
+  if (sugKey && !b.description) sugAbout().then(d => { const p = r.querySelector('.sdesc'); if (d && p && $('s3') === r) { p.textContent = d; p.hidden = false; } });
+  $('addBtn').onclick = () => addBook({ ...b, ...(!b.description && sugKey && !r.querySelector('.sdesc').hidden ? { description: r.querySelector('.sdesc').textContent } : {}), series: $('aSeries').value.trim(), seriesNo: $('aSeriesNo').value.trim() }, list, genre);
   show('s3');
 }
+// the book's main Open Library record usually has the description an edition lacks (fetched once, 8 s at most)
+const sugText = d => String((d && d.value) || d || '').replace(/<[^>]+>/g, '').split(/\n-{3,}/)[0]
+  .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\(\[[^\]]*\]\[\d+\]\)|\[\d+\]:\s*\S+/g, '').trim();
+let sugAboutP = null;
+function sugAbout() { if (!/^\/works\/OL\d+W$/.test(sugKey || '')) return Promise.resolve('');
+  if (!sugAboutP) { const ctl = new AbortController(); setTimeout(() => ctl.abort(), 8000);
+    sugAboutP = fetch('https://openlibrary.org' + sugKey + '.json', { signal: ctl.signal }).then(r => r.ok ? r.json() : null).then(w => sugText(w && w.description)).catch(() => ''); }
+  return sugAboutP; }
 function showNotFound(base) {
   if (sugKey) return sugFallback();
   pending = base;
@@ -588,7 +601,7 @@ if (sugKey) { const i = qp.get('isbn'); if (i && parseCode(i)) { show('s2isbn');
 else if (qp.get('title')) { pending = {}; $('writeForm').reset(); $('wT').value = qp.get('title').slice(0, 200); show('s2write'); setTimeout(() => $('wA').focus(), 50); }
 
 /* ---------- Auto-update ---------- */
-const VERSION = 'a48';
+const VERSION = 'a49';
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 // When the app comes back to the front, check for a newer version and reload into it
 async function checkUpdate() {
