@@ -62,20 +62,18 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)backHome()
 
 /* ---------- show Home only when it's ready: pictures decoded, fonts, books (max 2.5 s; 15 s while the intro plays,
    so a first open on a slow connection keeps the intro up until the art is really in) ---------- */
-/* while the intro plays, start this 1 s in, so the opening mist isn't competing with it (Boo only needs it at about 4 s) */
 (function(){
-const run=()=>{
   const urls=new Set(PICS.map(i=>i.src)),re=/url\(\s*['"]?([^'")]+)['"]?\s*\)/g;
   const add=t=>{let m;re.lastIndex=0;while((m=re.exec(t)))if(m[1].includes('img/'))urls.add(new URL(m[1],location.href).href)};
   document.querySelectorAll('img[src]').forEach(i=>{if(i.getAttribute('src'))urls.add(i.src)});
   for(const sh of document.styleSheets){try{for(const r of sh.cssRules)add(r.cssText)}catch(e){}}
   document.querySelectorAll('[style*="url("]').forEach(el=>add(el.getAttribute('style')));
-  const pics=[...urls].map(u=>{const i=new Image();i.src=u;return (i.decode?i.decode():new Promise(r=>{i.onload=i.onerror=r})).catch(()=>{})});
+  // all pictures download together, but are decoded one after another, so no single frame carries them all
+  const imgs=[...urls].map(u=>{const i=new Image();i.src=u;return i});
+  const pics=[imgs.reduce((p,i)=>p.then(()=>(i.decode?i.decode():new Promise(r=>{if(i.complete)r();else i.onload=i.onerror=r})).catch(()=>{})),Promise.resolve())];
   const fonts=document.fonts?document.fonts.ready.catch(()=>{}):null;
   const show=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.add('ready')));
   Promise.race([Promise.all([...pics,fonts,booksP.catch(()=>{})]),new Promise(r=>setTimeout(r,document.documentElement.classList.contains('intro-on')?15000:2500))]).then(show);
-};
-  if(document.documentElement.classList.contains('intro-on'))setTimeout(run,1000);else run();
 })();
 
 /* ---------- banner: a random magical saying (her list of 300, quotes.json) ---------- */
@@ -111,7 +109,7 @@ if(document.fonts)document.fonts.ready.then(()=>{const q=document.getElementById
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)showQuote()});
 
 /* ---------- offline + auto-update ---------- */
-const APP_VERSION='home-184';
+const APP_VERSION='home-185';
 // fetch fresh copies of the saved pictures in the background; a picture is swapped only once its new copy
 // has fully arrived, and unchanged ones are left alone (the server answers 'not changed' cheaply).
 // Resolves true if any picture actually changed.
