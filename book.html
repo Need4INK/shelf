@@ -5,7 +5,7 @@
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="book-58">
+<meta name="app-version" content="book-59">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -33,13 +33,9 @@ body{min-height:100vh;color:#f3e3c3;font:17px/1.5 "EB Garamond",Georgia,serif;-w
 .hero .bk{width:min(52vw,210px)}
 /* change cover: gold camera badge on the book's bottom-right corner */
 .bkw{position:relative}
-/* Owned/Wishlist and pumpkins change only in Edit book */
-#page:not(.editing) .status button,#page:not(.editing) .pk{pointer-events:none}
 .covcam{position:absolute;right:-12px;bottom:-10px;width:46px;height:46px;border-radius:50%;border:0;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;
  background:linear-gradient(#f6dc96,#c9a24e);box-shadow:0 3px 8px rgba(0,0,0,.6),inset 0 1px 0 #fff4c8,0 0 0 2px rgba(42,20,8,.6);-webkit-tap-highlight-color:transparent}
 .covcam svg{width:24px;height:24px}.covcam:active{transform:scale(.94)}
-.covcam.orig{right:auto;left:-12px;overflow:visible}
-.covcam.orig span{position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:7px;text-align:right;font:italic 14px/1.1 "EB Garamond",Georgia,serif;color:#e0c79e;text-shadow:0 1px 2px #000;pointer-events:none}
 h1{font-family:"IM Fell English SC",Georgia,serif;font-weight:400;font-size:32px;line-height:1.08;margin:18px 0 4px;color:#f6e2b0;text-wrap:balance;text-shadow:0 2px 3px rgba(0,0,0,.5)}
 .sub{font-style:italic;color:#e0c79e;margin:0 0 6px;text-wrap:balance}
 .by{font-size:19px;color:#f3e3c3;margin:0}
@@ -172,6 +168,7 @@ body::before{content:"";float:left;width:1px;margin-right:-1px;height:calc(100% 
 let ALL=[],editing=false;
 // edit mode works on a copy: nothing is stored until Save (Cancel throws it away)
 let draft=null,newCover=null,newColor,newCoverURL=null,seek=0,seeking=false;   // newCover: picture kept aside until Save; seek: Find cover run (a newer photo wins)
+// Owned/Wishlist, pumpkins and the cover change straight away on the page; in Edit book they go into the copy
 const endEdit=()=>{editing=false;draft=null;newCover=null;newColor=undefined;seek++;seeking=false;if(newCoverURL)URL.revokeObjectURL(newCoverURL);newCoverURL=null};
 const load=()=>ALL;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -183,7 +180,7 @@ const pumpkin='<img src="img/pumpkin_icon.png" alt="">';
 
 function save(mut){
   const b=ALL.find(x=>x.id===id);if(!b)return;mut(b);
-  Store.put(b).then(()=>{const s=document.getElementById('saved');s.classList.add('show');clearTimeout(save.t);save.t=setTimeout(()=>s.classList.remove('show'),1100)}).catch(()=>{});
+  Store.put(b).then(()=>{const s=document.getElementById('saved');s.textContent='Saved';s.classList.add('show');clearTimeout(save.t);save.t=setTimeout(()=>s.classList.remove('show'),1100)}).catch(()=>{});
   return b;
 }
 function year(p){const m=String(p||'').match(/\d{4}/);return m?m[0]:''}
@@ -214,7 +211,7 @@ function render(){
   page.classList.toggle('editing',editing);
   page.innerHTML=`
   <section class="hero">
-    <div class="bkw"><div class="bk" id="bk">${bookFrameHTML()}</div>${editing?'<button class="covcam orig" id="findc" aria-label="Find a cover online"><svg viewBox="0 0 24 24" fill="none" stroke="#2a1408" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><span>Find<br>cover</span></button>':''}${editing?'<button class="covcam" id="covcam" aria-label="Change cover photo"><svg viewBox="0 0 24 24" fill="none" stroke="#2a1408" stroke-width="2" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>':''}</div>
+    <div class="bkw"><div class="bk" id="bk">${bookFrameHTML()}</div><button class="covcam" id="covcam" aria-label="Change cover photo"><svg viewBox="0 0 24 24" fill="none" stroke="#2a1408" stroke-width="2" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button></div>
     <h1>${esc(b.title||'Untitled')}</h1>
     ${b.subtitle?`<p class="sub">${esc(b.subtitle)}</p>`:''}
     <p class="by">${esc((b.authors||[]).join(', ')||'Unknown author')}</p>
@@ -246,22 +243,22 @@ function render(){
   // in edit mode show what Save would store: the new picture (no id, so the saved one isn't used)
   const bkEl=document.getElementById('bk');
   const showCover=()=>{setBook(bkEl,editing&&newCoverURL?{...b,id:undefined,cover:newCoverURL,color:newColor}:b);
-    if(editing&&seeking&&!newCoverURL){const ph=bkEl.querySelector('.bk-ph');ph.hidden=false;bkEl.querySelector('.bk-cover').hidden=true;ph.classList.add('finding');ph.querySelector('span').textContent='finding cover…'}};
+    if(seeking&&!newCoverURL){const ph=bkEl.querySelector('.bk-ph');ph.hidden=false;bkEl.querySelector('.bk-cover').hidden=true;ph.classList.add('finding');ph.querySelector('span').textContent='finding cover…'}};
   showCover();
   if(b.description){
     const p=document.getElementById('dText');p.textContent=String(b.description).replace(/<[^>]+>/g,'');
     requestAnimationFrame(()=>{const m=document.getElementById('more');if(p.scrollHeight>p.clientHeight+4){m.hidden=false;m.onclick=()=>{const c=p.parentNode.classList.toggle('clamp');m.textContent=c?'Read more':'Show less'}}});
   }
-  const setStatus=v=>{if(!editing)return;draft.status=v;document.getElementById('sOwn').setAttribute('aria-pressed',v==='owned');document.getElementById('sWish').setAttribute('aria-pressed',v==='wishlist')};
+  const setStatus=v=>{if(editing)draft.status=v;else if((b.status==='wishlist'?'wishlist':'owned')!==v)save(x=>{x.status=v});document.getElementById('sOwn').setAttribute('aria-pressed',v==='owned');document.getElementById('sWish').setAttribute('aria-pressed',v==='wishlist')};
   document.getElementById('sOwn').onclick=()=>setStatus('owned');
   document.getElementById('sWish').onclick=()=>setStatus('wishlist');
   page.querySelectorAll('.pk').forEach(btn=>btn.onclick=()=>{
     const n=+btn.dataset.n,cur=(editing?draft:load().find(x=>x.id===id)||{}).rating||0,v=n===cur?0:n;   // tap the same pumpkin again to clear
-    if(!editing)return;draft.rating=v;page.querySelectorAll('.pk').forEach(p=>p.classList.toggle('on',+p.dataset.n<=v));
+    if(editing)draft.rating=v;else save(x=>{x.rating=v});page.querySelectorAll('.pk').forEach(p=>p.classList.toggle('on',+p.dataset.n<=v));
   });
   // edit mode: Edit book → work on a copy; Save stores it (and the new cover), Cancel drops it
   const ed=document.getElementById('ed');
-  if(!editing)ed.onclick=()=>{draft=JSON.parse(JSON.stringify(real));editing=true;render();document.body.scrollTo({top:0,behavior:'smooth'})};
+  if(!editing)ed.onclick=()=>{seek++;seeking=false;draft=JSON.parse(JSON.stringify(real));editing=true;render();document.body.scrollTo({top:0,behavior:'smooth'})};
   if(editing){
   ed.onclick=async()=>{
     ed.disabled=true;const nb=draft;
@@ -283,23 +280,33 @@ function render(){
   document.getElementById('fGenre').addEventListener('change',e=>{draft.genre=e.target.value});
   const ft=document.getElementById('fTitle');ft.addEventListener('change',()=>{const v=ft.value.trim();if(!v){ft.value=draft.title||'';return}draft.title=v;hero()});
   const fa=document.getElementById('fAuthor');fa.addEventListener('change',()=>{const a=fa.value.split(',').map(t=>t.trim()).filter(Boolean);if(a.length)draft.authors=a;else delete draft.authors;hero()});
-  // cover photo: kept aside until Save; her photo wins over a Find cover still running
-  document.getElementById('covcam').onclick=async()=>{
-    const cur=newCover?{blob:newCover}:Store.hasPic(real.cover)?Store.getCoverBlob(id).then(bl=>bl&&{blob:bl},()=>null):null;
-    const blob=await CoverPhoto.change(cur,draft.title);if(!blob||!editing)return;
-    seek++;seeking=false;newCover=blob;newColor=undefined;if(newCoverURL)URL.revokeObjectURL(newCoverURL);newCoverURL=URL.createObjectURL(blob);showCover();
-  };
-  // Find cover: look it up again by ISBN / title, on tap only; touches the cover and nothing else
-  document.getElementById('findc').onclick=async()=>{
-    if(seeking)return;const run=++seek;seeking=true;showCover();
-    const p=await Store.findCover(draft).catch(()=>null);
-    if(run!==seek||!editing)return;seeking=false;
-    if(p){newCover=p.blob;newColor=p.color;if(newCoverURL)URL.revokeObjectURL(newCoverURL);newCoverURL=URL.createObjectURL(p.blob)}
-    showCover();
-    if(!p){const sp=bkEl.querySelector('.bk-ph span');if(sp&&!newCoverURL&&!Store.hasPic(real.cover)){sp.textContent='no cover found';setTimeout(()=>{if(run===seek&&editing)showCover()},1800)}
-      else{const f=document.getElementById('findc').querySelector('span');f.innerHTML='Not<br>found';setTimeout(()=>{f.innerHTML='Find<br>cover'},1800)}}
-  };
   }
+  // cover: in Edit book kept aside until Save; otherwise stored at once. Her photo wins over a Find cover still running
+  const useCover=async(blob,color)=>{
+    if(editing){newCover=blob;newColor=color;if(newCoverURL)URL.revokeObjectURL(newCoverURL);newCoverURL=URL.createObjectURL(blob);showCover();return}
+    const k=await Store.keepCover(id,blob,color).catch(()=>null);if(!k){showCover();return}
+    const i=ALL.findIndex(x=>x.id===id);if(i>=0)ALL[i]=k;if(!editing)render();
+    const sv=document.getElementById('saved');sv.textContent='Saved';sv.classList.add('show');clearTimeout(save.t);save.t=setTimeout(()=>sv.classList.remove('show'),1100);
+  };
+  // Find cover (from the camera's menu): look it up again by ISBN / title; touches the cover and nothing else
+  const findCover=async()=>{
+    if(seeking)return;const run=++seek,ed0=editing;seeking=true;showCover();
+    const p=await Store.findCover(editing?draft:b).catch(()=>null);
+    if(run!==seek||editing!==ed0)return;seeking=false;
+    if(p)return useCover(p.blob,p.color);
+    showCover();
+    const hasCover=newCoverURL||Store.hasPic((editing?draft:b).cover),sp=bkEl.querySelector('.bk-ph span');
+    if(!hasCover&&sp){sp.textContent='no cover found';setTimeout(()=>{if(run===seek)showCover()},1800)}
+    else{const sv=document.getElementById('saved');sv.textContent='No cover found';sv.classList.add('show');clearTimeout(save.t);
+      save.t=setTimeout(()=>{sv.classList.remove('show');setTimeout(()=>{sv.textContent='Saved'},400)},1800)}
+  };
+  document.getElementById('covcam').onclick=async()=>{
+    const src=editing?draft:b;
+    const cur=editing&&newCover?{blob:newCover}:Store.hasPic(real.cover)?Store.getCoverBlob(id).then(bl=>bl&&{blob:bl},()=>null):null;
+    const ed0=editing,r=await CoverPhoto.change(cur,src.title,{find:true});if(!r||editing!==ed0)return;
+    if(r==='find')return findCover();
+    seek++;seeking=false;useCover(r,undefined);
+  };
   // remove: first tap asks, second tap removes; the shelf then offers Undo for a few seconds
   const rm=document.getElementById('rm');
   if(rm)rm.onclick=async()=>{
