@@ -361,21 +361,17 @@ function wing(c,f,shade){
   c.quadraticCurveTo(-24,-12*f,-26,-8*f);c.quadraticCurveTo(-18,-6*f,-18,-3*f);c.quadraticCurveTo(-10,-3,-8,0);c.closePath();c.fill();
 }
 function drawDragon(c,d,t,dt,P){
-  // swoop flight: rolling waves, flaps hard climbing, glides on spread wings going down, tilts with the path
-  const v0=Math.abs(d.v),om=Math.min(1.1,Math.max(.45,.9*v0/36)),A=28,th=t*om+d.ph,dy=A*om*Math.cos(th),dyN=dy/(A*om);
-  const sp=v0*(1+.4*dyN);d.sp=L1(d.sp,sp,dt*2.5);
-  const glide=dyN>.22,dir=d.v>0?1:-1;
-  if(glide){d.fp+=dt*2;d.f=L1(d.f,0,dt*4);d.wf=L1(d.wf,.95+Math.sin(t*3+d.ph)*.04,dt*5)}
-  else{d.fp+=dt*(4.2+4*Math.max(0,-dyN));d.f=Math.sin(d.fp);d.wf=L1(d.wf,.25+.95*(d.f*.5+.5),dt*18)}
-  d.pitch=L1(d.pitch,Math.max(-.6,Math.min(.75,Math.atan2(dy,Math.max(d.sp,25))*.9)),dt*4);
-  // sinuous neck: head held steady, stretches in glides, lifts climbing, glances around, ripple up the neck each wingbeat
-  const reach=glide?1:Math.max(0,Math.min(1,d.pitch/.5))*.6,up=Math.max(0,Math.min(1,-d.pitch/.45));
+  // old steady flight: level path, gentle bob, even wingbeat, constant speed
+  const dir=d.v>0?1:-1;d.sp=Math.abs(d.v);d.pitch=0;
+  d.fp=t*4.2+d.ph;d.f=Math.sin(d.fp);d.wf=.25+.95*(d.f*.5+.5);
+  // sinuous neck: head held steady, glances around, ripple up the neck each wingbeat
+  const reach=0,up=0;
   const look=Math.sin(t*.37+d.ph*1.7)>.75?Math.sin(t*1.3+d.ph)*.35:0,k=dt*14;
   d.jx=L1(d.jx,20+6*reach-up,k);
   d.jy=L1(d.jy,-10+3*reach-5*up+d.f*2+1.8*Math.sin(d.fp-1.9),k);
   d.ha=L1(d.ha,.18*reach-.35*up+look-d.pitch*.5+.16*Math.sin(d.fp-2.6),k);
   d.co=L1(d.co,2.8*(1-reach)+1.5*up+3.2*Math.sin(d.fp-1.1),k);
-  const wf=d.wf,y=d.y+A*Math.sin(th)-d.f*2;
+  const wf=d.wf,y=d.y+Math.sin(t*1.1+d.ph)*6-d.f*2;
   c.save();c.translate(d.x,y);c.rotate(d.pitch*dir);c.scale(d.s*dir,d.s);
   const dark='#0f0420',rim=rgb(mix(P[6],[0,0,0],.4));
   wing(c,-wf*.8+.25,rim);                   // far wing
