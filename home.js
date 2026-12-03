@@ -38,21 +38,56 @@ function renderLatest(){
   document.getElementById('laWhen').textContent=b?whenText(b.added):'';
   setBook(document.getElementById('laBook'),b?{...b,title}:null);
 }
-/* ---------- Next to Collect: a random wishlist book, new each time Home opens ---------- */
-let wishId=null,lastWish=null;
-function pickWish(){const w=BOOKS.filter(b=>b.status==='wishlist');if(!w.length){wishId=null;return}
+/* ---------- You might like: a trending book (Open Library, saved once a day, kept 7 days) that isn't hers yet,
+   else a random wishlist book; a new one each time Home opens ---------- */
+const SUG_SUBJ=['fantasy','romance','witchcraft'],SUG_KEEP=7*864e5,SUG_CAP=30;
+const sugGet=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}},sugSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const sugPlain=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split(':')[0].replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/^(the|a|an) /,'');
+function sugList(){const c=sugGet('suggest.cache',null);return c&&Date.now()-c.at<SUG_KEEP?c.list:[]}
+function sugFree(){const l=sugList();if(!l.length)return l;const hid=new Set(sugGet('suggest.hidden',[])),isb=new Set(),tit=new Set();
+  BOOKS.forEach(b=>{if(b.isbn13)isb.add(b.isbn13);if(b.isbn10)isb.add(b.isbn10);const t=sugPlain(b.title);if(t)tit.add(t)});
+  return l.filter(s=>!hid.has(s.k)&&!s.i.some(i=>isb.has(i))&&!tit.has(sugPlain(s.t)))}
+// once a day, a few seconds after Home is up (failed tries wait an hour); the card picks it up on the next Home visit
+function sugRefresh(){const day=new Date().toDateString(),c=sugGet('suggest.cache',null);
+  if(c&&c.day===day||!navigator.onLine||Date.now()-sugGet('suggest.try',0)<36e5)return;sugSet('suggest.try',Date.now());
+  const one=s=>{const ctl=new AbortController();setTimeout(()=>ctl.abort(),8000);
+    return fetch('https://openlibrary.org/search.json?q='+encodeURIComponent('subject:'+s+' language:eng')+'&sort=trending&limit=20&fields=key,title,author_name,cover_i,editions,editions.isbn',{signal:ctl.signal}).then(r=>r.ok?r.json():Promise.reject())};
+  Promise.allSettled(SUG_SUBJ.map(one)).then(rs=>{const seen=new Set(),list=[];
+    rs.forEach(r=>{if(r.status==='fulfilled')(r.value.docs||[]).forEach(d=>{if(!d.cover_i||!d.title||!d.key||seen.has(d.key))return;seen.add(d.key);
+      const e=d.editions&&d.editions.docs&&d.editions.docs[0];list.push({k:d.key,t:d.title,a:(d.author_name||[]).slice(0,2),c:d.cover_i,i:(e&&e.isbn||[]).slice(0,4)})})});
+    if(list.length)sugSet('suggest.cache',{day,at:Date.now(),list})})}
+setTimeout(sugRefresh,3000);
+// covers kept on the phone (newest 30) so a pick seen before still has its cover offline
+let sugURL=null;
+async function sugCover(id){const u='https://covers.openlibrary.org/b/id/'+id+'-M.jpg';
+  try{let r;const c='caches' in window?await caches.open('shelf-sug'):null;if(c)r=await c.match(u);
+    if(!r){r=await fetch(u);if(!r.ok)return null;if(c){await c.put(u,r.clone());c.keys().then(ks=>ks.slice(0,Math.max(0,ks.length-SUG_CAP)).forEach(k=>c.delete(k)))}}
+    return URL.createObjectURL(await r.blob())}catch(e){return null}}
+let wishId=null,lastWish=null,sug=null;
+function pickWish(){sug=null;const f=sugFree();
+  if(f.length){let seen=sugGet('suggest.seen',[]),pool=f.filter(s=>!seen.includes(s.k));if(!pool.length){seen=[];pool=f}   // no repeats until all were shown
+    sug=pool[Math.floor(Math.random()*pool.length)];seen.push(sug.k);sugSet('suggest.seen',seen.slice(-100));wishId='sug';return}
+  const w=BOOKS.filter(b=>b.status==='wishlist');if(!w.length){wishId=null;return}
   const pool=w.length>1?w.filter(b=>b.id!==lastWish):w;wishId=pool[Math.floor(Math.random()*pool.length)].id;lastWish=wishId}
 function renderWish(){
-  let b=BOOKS.find(x=>x.id===wishId&&x.status==='wishlist');if(!b){pickWish();b=BOOKS.find(x=>x.id===wishId)}
+  if(wishId==='sug'&&!(sug&&sugFree().some(s=>s.k===sug.k)))wishId=null;   // added or hidden since: pick again
+  let b=wishId==='sug'?null:BOOKS.find(x=>x.id===wishId&&x.status==='wishlist');
+  if(!b&&wishId!=='sug'){pickWish();b=wishId==='sug'?null:BOOKS.find(x=>x.id===wishId)}
+  if(sug&&wishId==='sug')b={title:sug.t,authors:sug.a};
   const title=b?(b.title||'Untitled'):'No wishes yet';
   const tEl=document.getElementById('wiTitle');tEl.textContent=title;
   tEl.style.fontSize='';let fs=35;while(tEl.scrollWidth>tEl.clientWidth&&fs>27){tEl.style.fontSize=--fs+'px'}
   document.getElementById('wiAuthor').textContent=b?((b.authors||[]).join(', ')||'Unknown author'):'Add a book to your wishlist';
-  document.getElementById('wiNote').textContent=b?'On your wishlist':'';
-  setBook(document.getElementById('wiBook'),b?{...b,title}:null);
+  document.getElementById('wiNote').textContent=b?(wishId==='sug'?'Trending now':'On your wishlist'):'';
+  const el=document.getElementById('wiBook');
+  if(wishId!=='sug'){el._sugK=null;setBook(el,b?{...b,title}:null);return}
+  const s=sug;if(el._sugK===s.k)return;el._sugK=s.k;   // same pick: keep its cover
+  setBook(el,{title});sugCover(s.c).then(url=>{if(sug!==s||!url){if(url)URL.revokeObjectURL(url);return}
+    if(sugURL)URL.revokeObjectURL(sugURL);sugURL=url;setBook(el,{title,cover:url})});
 }
 document.querySelectorAll('#nook .cr-title,#nook .cr-author,#nook .la-when,#wiBook').forEach(e=>{e.style.cursor='pointer';e.addEventListener('click',()=>{
-  if(wishId)location.href='book.html?id='+encodeURIComponent(wishId)})});
+  if(wishId==='sug'&&sug){const q=new URLSearchParams({list:'wishlist',suggest:sug.k,title:sug.t});if(sug.a[0])q.set('author',sug.a[0]);if(sug.i[0])q.set('isbn',sug.i[0]);location.href='add.html?'+q}
+  else if(wishId)location.href='book.html?id='+encodeURIComponent(wishId)})});
 addEventListener('pageshow',()=>{wishId=null});   // coming back to Home: a new teaser
 document.querySelectorAll('#reading .cr-title,#reading .cr-author,#reading .la-when,#laBook').forEach(e=>{e.style.cursor='pointer';e.addEventListener('click',()=>{
   const b=newestBook();if(b&&b.id)location.href='book.html?id='+encodeURIComponent(b.id)})});
@@ -109,7 +144,7 @@ if(document.fonts)document.fonts.ready.then(()=>{const q=document.getElementById
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)showQuote()});
 
 /* ---------- offline + auto-update ---------- */
-const APP_VERSION='home-191';
+const APP_VERSION='home-192';
 // fetch fresh copies of the saved pictures in the background; a picture is swapped only once its new copy
 // has fully arrived, and unchanged ones are left alone (the server answers 'not changed' cheaply).
 // Resolves true if any picture actually changed.

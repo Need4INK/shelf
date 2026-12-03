@@ -5,7 +5,7 @@
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="a47">
+<meta name="app-version" content="a48">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Add Book</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -101,6 +101,7 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}
 /* the same book is already here: a glowing note at the top of "Is this your book?" that slowly pulses */
 .dup{display:flex;gap:10px;align-items:center;margin:0 0 14px;padding:12px 14px;border-radius:14px;font-size:16px;line-height:1.35;--glow:255,120,110;animation:dupPulse 1.8s ease-in-out infinite}
 .dup svg{flex:none;width:26px;height:26px}
+.sdesc{margin:14px 0 0;font-size:16px;line-height:1.4;color:#e8d9bd;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
 .dup b{color:#fff;font-weight:600}
 .dup a{color:var(--accent)}
 .dup.own{background:rgba(120,20,40,.55);border:1.5px solid #ff9a8a;color:#ffd9d0}
@@ -176,7 +177,7 @@ body{height:100vh;min-height:0;box-sizing:border-box;overflow:hidden;padding-bot
 <header id="hdr">
   <h1>Add Book</h1>
   <p id="count">Your book catalog</p>
-  <p style="font-size:12px;opacity:.5">a47</p>
+  <p style="font-size:12px;opacity:.5">a48</p>
   <div class="rule" id="steps" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M5 0L6.2 3.8 10 5 6.2 6.2 5 10 3.8 6.2 0 5 3.8 3.8z" fill="#f1cf7c"/></svg><svg viewBox="0 0 10 10"><path d="M5 0L6.2 3.8 10 5 6.2 6.2 5 10 3.8 6.2 0 5 3.8 3.8z" fill="#f1cf7c"/></svg><svg viewBox="0 0 10 10"><path d="M5 0L6.2 3.8 10 5 6.2 6.2 5 10 3.8 6.2 0 5 3.8 3.8z" fill="#f1cf7c"/></svg></div>
 </header>
 <div id="scroll"><main>
@@ -262,7 +263,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 let books = [];
 let current = null, pending = {};
 // from Search ("Add it to the Library / Wishlist"): add.html?title=…&list=wishlist|owned
-const qp = new URLSearchParams(location.search), startList = qp.get('list') === 'wishlist' ? 'wishlist' : 'owned';   // pending: ISBN/code kept when a lookup finds nothing and she writes it in
+const qp = new URLSearchParams(location.search), startList = qp.get('list') === 'wishlist' ? 'wishlist' : 'owned';
+const sugKey = qp.get('suggest');   // from Home's "You might like": the Open Library book shown as a preview   // pending: ISBN/code kept when a lookup finds nothing and she writes it in
 
 function status(msg, err) { const s = $('status'); s.textContent = msg || ''; s.className = 'status' + (err ? ' err' : ''); }
 
@@ -371,22 +373,23 @@ function showBook(b) {
   if (wished && !b.series && same.series) b = { ...b, series: same.series, seriesNo: same.seriesNo };
   let list = startList, genre = wished && GENRES.includes(same.genre) ? same.genre : GENRES.includes(b.genre) ? b.genre : guessGenre(b);
   const r = $('s3');
-  r.innerHTML = `<h2>Is this your book?</h2>
+  r.innerHTML = `<h2>${sugKey ? 'You might like' : 'Is this your book?'}</h2>
     ${wished ? `<div class="dup wish" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.6 6.9L22 9.5l-5.6 4.7L18.2 22 12 17.8 5.8 22l1.8-7.8L2 9.5l7.4-.6z" fill="#f1cf7c"/></svg><span><b>“${esc(same.title)}”</b> is on your Wishlist${since(same.added)}.</span></div>`
       : same ? `<div class="dup own" role="alert"><svg viewBox="0 0 24 24" fill="none" stroke="#ff9a8a" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 7v6M12 16.5v.5" stroke-linecap="round"/></svg><span>You already have <b>“${esc(same.title)}”</b>${(same.authors || []).length ? ' by ' + esc(same.authors.join(', ')) : ''}. <a href="book.html?id=${encodeURIComponent(same.id)}">Open it</a></span></div>` : ''}
     <div class="book"><div class="bkw"><div class="bk">${bookFrameHTML()}</div><button class="covcam" id="covcam" aria-label="Use my own cover photo"><svg viewBox="0 0 24 24" fill="none" stroke="#2a1408" stroke-width="2" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button></div>
       <div><h3>${esc(b.title || 'Untitled')}</h3>${b.subtitle ? `<div class="sub">${esc(b.subtitle)}</div>` : ''}
       <div class="by">${esc((b.authors || []).join(', ') || 'Unknown author')}</div>
       ${facts(b).length ? `<dl>${facts(b).map(f => `<dt>${f[0]}</dt><dd>${esc(f[1])}</dd>`).join('')}</dl>` : ''}</div></div>
-    <div class="lbl">In my collection</div>
-    <div class="seg" id="list"><button data-v="owned" aria-pressed="${list === 'owned'}">Owned</button><button data-v="wishlist" aria-pressed="${list === 'wishlist'}">Wishlist</button></div>
+    ${sugKey && b.description ? `<p class="sdesc">${esc(String(b.description).replace(/<[^>]+>/g, ''))}</p>` : ''}
+    ${sugKey ? '' : `<div class="lbl">In my collection</div>
+    <div class="seg" id="list"><button data-v="owned" aria-pressed="${list === 'owned'}">Owned</button><button data-v="wishlist" aria-pressed="${list === 'wishlist'}">Wishlist</button></div>`}
     <div class="lbl">Genre</div>
     <div class="chips" id="genre" role="radiogroup">${GENRES.map(g => `<button data-v="${esc(g)}" aria-pressed="${g === genre}" aria-label="${esc(g)}">${esc(g).replace(' ', '<br>')}</button>`).join('')}</div>
     <div class="lbl">Series <i>(optional)</i></div>
     <div class="ser"><input type="text" id="aSeries" placeholder="Series name" autocomplete="off" value="${esc(b.series || '')}"><input type="text" id="aSeriesNo" inputmode="decimal" placeholder="No." autocomplete="off" value="${esc(b.seriesNo || '')}"></div>
     ${wished ? '<button class="primary full" id="moveBtn" style="margin-top:14px">Move it to my Library</button>' : ''}
     <button class="${wished ? '' : 'primary '}full" id="addBtn" style="margin-top:${wished ? 10 : 14}px">${wished ? 'Add as a separate book' : same ? 'Add it anyway' : list === 'wishlist' ? 'Add to my wishlist' : 'Add to my library'}</button>
-    <button class="other">Choose another way</button>`;
+    ${sugKey ? '<button class="full" id="nopeBtn" style="margin-top:10px">Not for me</button>' : '<button class="other">Choose another way</button>'}`;
   // the cover: download first, show it only if that worked (5 s at most); nothing else waits for it
   const bkEl = r.querySelector('.bk'), plainB = { ...b, id: undefined, cover: '' };
   if (foundURL) { URL.revokeObjectURL(foundURL); foundURL = null; }
@@ -407,11 +410,14 @@ function showBook(b) {
   pick($('list'), v => { list = v; if (!same) $('addBtn').textContent = v === 'wishlist' ? 'Add to my wishlist' : 'Add to my library'; });
   if (wished) $('moveBtn').onclick = () => moveToLibrary(same, b);
   pick($('genre'), v => genre = v);
-  r.querySelector('.other').onclick = () => { status(''); show('s1'); };
+  if (sugKey) $('nopeBtn').onclick = () => { let h = []; try { h = JSON.parse(localStorage.getItem('suggest.hidden')) || []; } catch (e) {}
+    h.push(sugKey); try { localStorage.setItem('suggest.hidden', JSON.stringify(h.slice(-300))); } catch (e) {} location.href = './'; };
+  else r.querySelector('.other').onclick = () => { status(''); show('s1'); };
   $('addBtn').onclick = () => addBook({ ...b, series: $('aSeries').value.trim(), seriesNo: $('aSeriesNo').value.trim() }, list, genre);
   show('s3');
 }
 function showNotFound(base) {
+  if (sugKey) return sugFallback();
   pending = base;
   $('writeForm').reset();
   $('writeLead').textContent = `We couldn’t find ${base.isbn13 || base.code} in the book databases — write it in instead.`;
@@ -573,13 +579,16 @@ $('manual').onsubmit = e => { e.preventDefault(); $('code').blur(); lookup($('co
 
 const loadBooks = () => Store.all().then(a => { books = a;
   $('count').textContent = a.length ? `${a.length} book${a.length > 1 ? 's' : ''} in your catalog` : 'Your book catalog'; });
-loadBooks(); Store.onChange(loadBooks);
+const booksReady = loadBooks(); Store.onChange(loadBooks);
 show('s1');
 // from Search: straight to Write it in, with her words as the title
-if (qp.get('title')) { pending = {}; $('writeForm').reset(); $('wT').value = qp.get('title').slice(0, 200); show('s2write'); setTimeout(() => $('wA').focus(), 50); }
+// from Home's "You might like": look the book up by ISBN (else show what Home knew) as a preview
+function sugFallback() { const a = qp.get('author'); booksReady.finally(() => showBook({ title: qp.get('title') || '', authors: a ? [a] : [], source: 'Open Library' })); }
+if (sugKey) { const i = qp.get('isbn'); if (i && parseCode(i)) { show('s2isbn'); $('code').value = i; booksReady.finally(() => lookup(i)); } else sugFallback(); }
+else if (qp.get('title')) { pending = {}; $('writeForm').reset(); $('wT').value = qp.get('title').slice(0, 200); show('s2write'); setTimeout(() => $('wA').focus(), 50); }
 
 /* ---------- Auto-update ---------- */
-const VERSION = 'a47';
+const VERSION = 'a48';
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 // When the app comes back to the front, check for a newer version and reload into it
 async function checkUpdate() {
