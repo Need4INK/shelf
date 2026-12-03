@@ -1,3 +1,5 @@
+Mali: Copyright 2018 The Mali Project Authors (https://github.com/cadsondemak/Mali), SIL Open Font License 1.1.
+
 Google Inc.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

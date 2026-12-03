@@ -17,7 +17,7 @@ const FILES = [
   'nudge.js', 'safety.js', 'scene.js', 'store.js', 'undo.js', 'weather.js', 'zip.js',
   'intro.txt', 'quotes.json',
   ...['EBGaramond-400', 'EBGaramond-400i', 'EBGaramond-500', 'EBGaramond-600', 'EBGaramond-700',
-      'IMFellEnglish', 'IMFellEnglishItalic', 'IMFellEnglishSC', 'PatrickHand'].map(f => 'fonts/' + f + '.woff2'),
+      'IMFellEnglish', 'IMFellEnglishItalic', 'IMFellEnglishSC', 'Mali-600'].map(f => 'fonts/' + f + '.woff2'),
   ...['bar_bg.webp', 'bar_book.webp', 'book.png', 'book_ds.png', 'book_gold.png', 'book_shade.png', 'canopy.webp',
       'card_frame.webp', 'castle_day.webp', 'castle_lights_a.png', 'castle_lights_b.png', 'castle_shape.png', 'cat.png',
       'cover_blank.webp', 'frame.webp', 'genre_classic.webp', 'genre_fantasy.webp', 'genre_other.webp',

@@ -26,7 +26,7 @@
          *      varied left-to-right trajectories ("arc", "diag-up", "diag-down").
          *    - Pre-plans remaining phrase width so all 3 words fit comfortably inside
          *      safe horizontal/vertical margins, and clamps every word's rotated
-         *      bounding box (including its 4.5px stroke outline) every single frame
+         *      bounding box (including its glow) every single frame
          *      across spawn, mist drift, and puff-away expansion.
          * ============================================================================
          */
@@ -138,8 +138,8 @@
                 return FAIRY_DIALOGUE[idx];
             }
             function lineWords(line) { return String(line).trim().split(/\s+/).filter(Boolean); }
-            // Reveal time per line: 3 words keep the original 1 s; each extra word adds a little
-            function speakDurationFor(words) { return 1.0 + Math.max(0, words.length - 3) * 0.28; }
+            // Reveal time per line: 3 words take 1.2 s; each extra word adds a little
+            function speakDurationFor(words) { return 1.2 + Math.max(0, words.length - 3) * 0.32; }
 
             let isInitialized = false;
 
@@ -157,7 +157,7 @@
                 if (!ctx) return;
 
                 isInitialized = true;
-                try { if (document.fonts) document.fonts.load('700 28px "Patrick Hand"'); } catch (e) {}
+                try { if (document.fonts) document.fonts.load('600 28px "Mali"'); } catch (e) {}
 
                 // --------------------------------------------------------------------
                 // 1. CENTRALIZED CONFIGURATION & FAIRY PALETTES
@@ -166,10 +166,12 @@
                     dialogueMinDelaySec: 3.0,
                     dialogueMaxDelaySec: 5.0,
                     opportunisticMaxWaitSec: 1.4,
-                    phraseSpeakDurationSec: 1.0,
-                    sentenceHoldDurationSec: 1.0,
-                    wordPuffStaggerSec: 0.14,
-                    wordPuffFadeSec: 0.42,
+                    phraseSpeakDurationSec: 1.2,
+                    // Time both lines stay fully readable after the last word appears
+                    sentenceHoldDurationSec: 2.4,
+                    wordFadeInSec: 0.45,
+                    wordPuffStaggerSec: 0.2,
+                    wordPuffFadeSec: 1.1,
 
                     secondFairyPuffDelayMs: 450,
                     respawnDelayMs: 2400,
@@ -178,10 +180,11 @@
                     fairyHitRadiusBase: 62,
                     wakeOffsetYBase: 58,
                     baseFontSizePx: 28,
-                    wordFillColor: '#18181b',
-                    wordStrokeWidthBase: 4.5,
+                    // No outline any more: this is the room kept around each word for its soft glow
+                    wordStrokeWidthBase: 6,
+                    wordShadowColor: 'rgba(8, 12, 32, 0.55)',
 
-                    // Strict viewport boundary padding for words + stroke outlines
+                    // Strict viewport boundary padding for words + their glow
                     safeMarginXMin: 24,
                     safeMarginYMin: 36
                 };
@@ -202,7 +205,8 @@
                         dustCore: '#e0f2fe',
                         dustHalo: 'rgba(34, 211, 238, 0.85)',
                         puffCloud: 'rgba(125, 211, 252, 0.34)',
-                        wordOutlineColor: '#38bdf8'
+                        wordFill: '#c4ecff',
+                        wordGlow: 'rgba(56, 189, 248, 0.95)'
                     },
                     yellow: {
                         name: 'Yellow',
@@ -219,7 +223,8 @@
                         dustCore: '#fef9c3',
                         dustHalo: 'rgba(250, 204, 21, 0.88)',
                         puffCloud: 'rgba(253, 224, 71, 0.34)',
-                        wordOutlineColor: '#fde047'
+                        wordFill: '#ffe07a',
+                        wordGlow: 'rgba(245, 180, 30, 0.95)'
                     }
                 };
 
@@ -495,7 +500,7 @@
 
                     function measureWords() {
                         ctx.save();
-                        ctx.font = `700 ${fontSize}px "Patrick Hand", "Comic Sans MS", cursive, sans-serif`;
+                        ctx.font = `600 ${fontSize}px "Mali", "Chalkboard SE", "Comic Sans MS", cursive, sans-serif`;
                         const list = words.map(function (text) {
                             const m = ctx.measureText(text);
                             const measuredAscent = m.actualBoundingBoxAscent || fontSize * 0.72;
@@ -576,8 +581,8 @@
                         effectiveGap: effectiveGap,
                         anchorStartX: anchorStartX,
                         wakeSignY: wakeSignY,
-                        wordFill: CONFIG.wordFillColor,
-                        wordStroke: fairy.theme.wordOutlineColor,
+                        wordFill: fairy.theme.wordFill,
+                        wordGlow: fairy.theme.wordGlow,
                         dustCore: fairy.theme.dustCore,
                         dustHalo: fairy.theme.dustHalo,
                         words: wordMetrics.map(function (wm, idx) {
@@ -594,8 +599,8 @@
                                 puffAtSec: holdUntilSec + idx * CONFIG.wordPuffStaggerSec,
                                 state: 'scheduled',
                                 puffStartSec: 0,
-                                puffDriftX: (Math.random() - 0.5) * 16,
-                                puffDriftY: -14 - Math.random() * 10,
+                                puffDriftX: (Math.random() - 0.5) * 6,
+                                puffDriftY: -6 - Math.random() * 5,
                                 mistPhase: Math.random() * Math.PI * 2
                             };
                         })
@@ -750,6 +755,7 @@
                     w.y = finalClamped.y;
                     w.appearSec = nowSec;
                     w.state = 'visible';
+                    buildWordSprite(phrase, w);
 
                     // Subtle dust sparkle at the fairy when releasing the word
                     for (let d = 0; d < 7; d++) {
@@ -1028,7 +1034,7 @@
                             const extraWords = Math.max(0, blueWords.length + yellowWords.length - 6);
                             const yellowStartSec = nowSec + blueDur;
                             const holdUntilSec =
-                                yellowStartSec + yellowDur + CONFIG.sentenceHoldDurationSec + extraWords * 0.25;
+                                yellowStartSec + yellowDur + CONFIG.sentenceHoldDurationSec + extraWords * 0.35;
 
                             beginNaturalSpeechSession(blueFairy, nowSec, holdUntilSec, blueWords, blueDur);
                             dialogueState.pendingYellowAtSec = yellowStartSec;
@@ -1339,7 +1345,45 @@
                     }
                 }
 
+                // Each word is painted once (soft shadow, glow, bright core) into its own small canvas,
+                // then just placed every frame: the glow costs nothing while the word floats.
+                function buildWordSprite(phrase, w) {
+                    const s = phrase.scale;
+                    const pad = Math.ceil(16 * s);
+                    const sw = Math.ceil(w.width + pad * 2);
+                    const sh = Math.ceil(phrase.fontSize * 1.6 + pad * 2);
+                    const c = document.createElement('canvas');
+                    c.width = Math.ceil(sw * dpr);
+                    c.height = Math.ceil(sh * dpr);
+                    const q = c.getContext('2d');
+                    if (!q) return;
+                    q.scale(dpr, dpr);
+                    q.font = `600 ${phrase.fontSize}px "Mali", "Chalkboard SE", "Comic Sans MS", cursive, sans-serif`;
+                    q.textAlign = 'center';
+                    q.textBaseline = 'middle';
+                    const cx = sw / 2, cy = sh / 2;
+                    q.fillStyle = phrase.wordFill;
+                    // 1. soft dark shadow underneath, so the letters read on any shelf colour
+                    q.shadowColor = CONFIG.wordShadowColor;
+                    q.shadowBlur = 7 * s;
+                    q.shadowOffsetY = 1.5 * s;
+                    q.fillText(w.text, cx, cy);
+                    // 2. luminous glow in the fairy's colour
+                    q.shadowColor = phrase.wordGlow;
+                    q.shadowBlur = 12 * s;
+                    q.shadowOffsetY = 0;
+                    q.fillText(w.text, cx, cy);
+                    // 3. crisp bright letters on top
+                    q.shadowColor = 'transparent';
+                    q.shadowBlur = 0;
+                    q.fillText(w.text, cx, cy);
+                    w.sprite = c;
+                    w.spriteW = sw;
+                    w.spriteH = sh;
+                }
+
                 function renderWordGlyph(phrase, w, x, y, scaleFactor, alpha) {
+                    if (!w.sprite) return;
                     const safePos = clampWordPositionToViewport(phrase, w, x, y, scaleFactor);
 
                     ctx.save();
@@ -1347,24 +1391,7 @@
                     ctx.rotate(w.tilt);
                     ctx.scale(scaleFactor, scaleFactor);
                     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-                    ctx.font = `700 ${phrase.fontSize}px "Patrick Hand", "Comic Sans MS", cursive, sans-serif`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.lineJoin = 'round';
-                    ctx.lineCap = 'round';
-
-                    // Strictly ZERO text shadow or glow
-                    ctx.shadowColor = 'transparent';
-                    ctx.shadowBlur = 0;
-                    ctx.shadowOffsetX = 0;
-                    ctx.shadowOffsetY = 0;
-
-                    ctx.strokeStyle = phrase.wordStroke;
-                    ctx.lineWidth = phrase.strokeWidth;
-                    ctx.strokeText(w.text, 0, 0);
-
-                    ctx.fillStyle = phrase.wordFill;
-                    ctx.fillText(w.text, 0, 0);
+                    ctx.drawImage(w.sprite, -w.spriteW / 2, -w.spriteH / 2, w.spriteW, w.spriteH);
                     ctx.restore();
                 }
 
@@ -1408,8 +1435,9 @@
                             }
 
                             const elapsedSinceAppear = Math.max(0, nowSec - w.appearSec);
-                            const rawX = w.baseX + Math.sin(elapsedSinceAppear * 1.65 + w.mistPhase) * 2.0 * phrase.scale;
-                            const rawY = w.baseY + Math.cos(elapsedSinceAppear * 1.3 + w.mistPhase) * 2.2 * phrase.scale - elapsedSinceAppear * 0.9;
+                            // Words stay where they were spoken; only a faint shimmer in the air
+                            const rawX = w.baseX + Math.sin(elapsedSinceAppear * 1.2 + w.mistPhase) * 1.0 * phrase.scale;
+                            const rawY = w.baseY + Math.cos(elapsedSinceAppear * 1.0 + w.mistPhase) * 1.2 * phrase.scale;
 
                             const clampedLive = clampWordPositionToViewport(phrase, w, rawX, rawY, 1.0);
                             w.x = clampedLive.x;
@@ -1421,7 +1449,8 @@
                                     phrase.words.splice(i, 1);
                                     continue;
                                 }
-                                const puffScale = 1 + progress * 0.22;
+                                const puffScale = 1 + progress * 0.06;
+                                const fadeAlpha = 1 - progress * progress * (3 - 2 * progress);
                                 const clampedPuff = clampWordPositionToViewport(
                                     phrase,
                                     w,
@@ -1435,12 +1464,14 @@
                                     clampedPuff.x,
                                     clampedPuff.y,
                                     puffScale,
-                                    1 - progress
+                                    fadeAlpha
                                 );
                                 continue;
                             }
 
-                            renderWordGlyph(phrase, w, w.x, w.y, 1, Math.min(1, elapsedSinceAppear / 0.14));
+                            const inT = Math.min(1, elapsedSinceAppear / CONFIG.wordFadeInSec);
+                            const inEase = 1 - (1 - inT) * (1 - inT);
+                            renderWordGlyph(phrase, w, w.x, w.y, 0.92 + 0.08 * inEase, inEase);
                         }
 
                         if (phrase.words.length === 0) {
