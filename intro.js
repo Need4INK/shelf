@@ -65,15 +65,15 @@
       gap: 0.9,
       grow: 0.3,
       hold: 0.45,   // Boo stays readable a moment before it dissolves
-      fade: 1.6     // its poof unfolds over the whole cover phase
+      fade: 1.3     // its poof unfolds over the whole cover phase
     },
 
     // Ending: Boo's poof grows into the full-screen mist (cover),
     // the mist rests (settle), then clears over Home (clear).
     end: {
-      cover: 1.6,
-      settle: 0.3,
-      clear: 2.6
+      cover: 1.3,
+      settle: 0.25,
+      clear: 2.1
     }
   };
 
