@@ -347,7 +347,7 @@
     gx.globalCompositeOperation = 'source-over';
     gx.clearRect(0, 0, gw, gh);
 
-    gx.globalAlpha = sm(0.5, 1, c);
+    gx.globalAlpha = sm(0.6, 1, c);
     if (gx.globalAlpha > 0) {
       gx.fillStyle = '#fff';
       gx.fillRect(0, 0, gw, gh);
@@ -360,9 +360,9 @@
       const e = sm(0, 1, t);
       const x = q.sx + (q.x - q.sx) * e;
       const y = q.sy + (q.y - q.sy) * e;
-      const r = q.r * (0.45 + 0.55 * e);
+      const r = q.r * (0.6 + 0.4 * e);
 
-      gx.globalAlpha = sm(0, 0.6, t);
+      gx.globalAlpha = sm(0, 0.85, t);
       gx.save();
       gx.translate(x * k, y * k);
       gx.rotate(q.rot - q.spin * (1 - e) * 0.6);
@@ -389,8 +389,9 @@
     for (const q of P) {
       q.d = 0.45 * Math.min(1, Math.hypot(q.x - bx, q.y - by) / far) +
         Math.random() * 0.15;
-      q.sx = bx + (Math.random() - 0.5) * W * 0.3;
-      q.sy = by + (Math.random() - 0.5) * H * 0.08;
+      // Start part of the way out, so puffs bloom in place more than they fly.
+      q.sx = bx + (q.x - bx) * 0.5 + (Math.random() - 0.5) * W * 0.15;
+      q.sy = by + (q.y - by) * 0.5 + (Math.random() - 0.5) * H * 0.05;
     }
 
     return P;
