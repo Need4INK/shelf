@@ -454,9 +454,6 @@ function tipAt(p){const a=p[0]*Math.PI/180,x=TIP0[0]-PIV[0],y=TIP0[1]-PIV[1];
   return [PIV[0]+x*Math.cos(a)-y*Math.sin(a)+p[1],PIV[1]+x*Math.sin(a)+y*Math.cos(a)+p[2]]}
 function sparkle(x,y,big){const a=Math.random()*6.28,v=big?60+Math.random()*120:8+Math.random()*28;
   parts.push({k:'s',x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-(big?10:14),life:0,max:big?.7+Math.random()*.5:.5+Math.random()*.5,r:big?4+Math.random()*5:2.6+Math.random()*3,c:Math.random()<.55?[255,222,120]:[214,160,255],tw:Math.random()*6})}
-function ghostPuff(x,y){   // a softer lilac puff where the ghost appears
-  for(let i=0;i<9;i++){const a=Math.random()*6.28,v=18+Math.random()*30;parts.push({k:'p',x:x+Math.cos(a)*10,y:y+Math.sin(a)*10,vx:Math.cos(a)*v,vy:Math.sin(a)*v-10,life:0,max:.7+Math.random()*.5,r:10+Math.random()*8})}
-}
 function poof(x,y){
   for(let i=0;i<14;i++){const a=Math.random()*6.28,v=25+Math.random()*45;parts.push({k:'p',x:x+Math.cos(a)*6,y:y+Math.sin(a)*6,vx:Math.cos(a)*v,vy:Math.sin(a)*v-14,life:0,max:.9+Math.random()*.6,r:12+Math.random()*9})}
   for(let i=0;i<34;i++)sparkle(x,y,true);
@@ -588,7 +585,7 @@ function wandFrame(dt){
   }
 }
 // tapping the big "My Book Collection" book calls the ghost (sunset to sunrise)
-document.getElementById('bookHit').addEventListener('click',()=>{if(!ghost&&lastAlt<0){ghost={t:0,x:510,y:346,booed:false};ghostPuff(510,262)}});
+document.getElementById('bookHit').addEventListener('click',()=>{if(!ghost&&lastAlt<0){ghost={t:0,x:510,y:346,booed:false}}});
 document.getElementById('wandHit').addEventListener('click',()=>{
   if(wand)return;
   // during the fast day the same lift-swirl-flick pauses it (or carries on) instead of poofing
