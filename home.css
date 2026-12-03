@@ -39,8 +39,8 @@ html.back #stage,html.intro-on #stage{transition:none}   /* coming back to Home:
 #pkGlow{mix-blend-mode:screen}
 /* the wand's crystal glow: above the night dimming, so it shines brightest when the lights are out */
 #wandGlow{left:374px;top:345px;width:160px;height:160px;z-index:4;pointer-events:none;opacity:0;mix-blend-mode:screen}
-#wandGlow i{position:absolute;inset:0;border-radius:50%;background:radial-gradient(closest-side,rgba(248,230,255,.8),rgba(200,140,255,.5) 20%,rgba(150,80,240,.2) 55%,rgba(120,50,220,0));animation:wgPulse 3.6s ease-in-out infinite}
-@keyframes wgPulse{0%,100%{transform:scale(.88);opacity:.78}50%{transform:scale(1.08);opacity:1}}
+#wandGlow i{position:absolute;inset:0;border-radius:50%;background:radial-gradient(closest-side,rgba(240,220,255,.5),rgba(200,140,255,.32) 25%,rgba(150,80,240,.14) 60%,rgba(120,50,220,0));animation:wgPulse 3.6s ease-in-out infinite}
+@keyframes wgPulse{0%,100%{transform:scale(.92);opacity:.75}50%{transform:scale(1.04);opacity:.9}}
 #tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding-bottom:env(safe-area-inset-bottom,0px);
  background:linear-gradient(transparent,#0d0310 calc(100% - env(safe-area-inset-bottom,0px)))}
 #tabbar .in{position:relative;width:calc(824px * var(--S,.4577));margin:0 auto}
