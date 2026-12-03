@@ -64,15 +64,16 @@
     last: {
       gap: 0.9,
       grow: 0.3,
-      hold: 0.2,
-      fade: 1.1
+      hold: 0.45,   // Boo stays readable a moment before it dissolves
+      fade: 2.0     // its poof unfolds over the whole cover phase
     },
 
-    // Ending: the last word's poof swells to a full-screen mist,
-    // which then clears like the opening mist to reveal Home.
+    // Ending: Boo's poof grows into the full-screen mist (cover),
+    // the mist rests (settle), then clears over Home (clear).
     end: {
-      cover: 1.4,
-      clear: 2.6
+      cover: 2.0,
+      settle: 0.4,
+      clear: 3.2
     }
   };
 
@@ -264,18 +265,25 @@
 
   /* The mist itself at progress p (0 = full screen, 1 = gone).
      Used by the opening and again by the ending, over Home. */
-  function mistLayer(p) {
-    if (!spr) spr = makeSprites();
-    if (!puffs) puffs = makePuffs();
-
+  function mistBuf() {
     const gw = Math.max(1, Math.min(960, Math.ceil(W * DPR)));
     const gh = Math.max(1, Math.min(960, Math.ceil(H * DPR)));
-    const k = gw / W;
 
     if (mg.width !== gw || mg.height !== gh) {
       mg.width = gw;
       mg.height = gh;
     }
+
+    return gw / W;
+  }
+
+  function mistLayer(p, P) {
+    if (!spr) spr = makeSprites();
+    if (!P) P = puffs || (puffs = makePuffs());
+
+    const k = mistBuf();
+    const gw = mg.width;
+    const gh = mg.height;
 
     gx.globalCompositeOperation = 'source-over';
     gx.clearRect(0, 0, gw, gh);
@@ -289,7 +297,7 @@
 
     const e = 1 - Math.pow(1 - p, 2.2);
 
-    for (const q of puffs) {
+    for (const q of P) {
       const a = 1 - sm(q.go, q.go + 0.5, p);
       if (a <= 0.01) continue;
 
@@ -323,6 +331,69 @@
     gx.globalCompositeOperation = 'source-over';
 
     ctx.drawImage(mg, 0, 0, W, H);
+  }
+
+  /* Ending cloud at c (0 = just Boo's poof, 1 = full screen).
+     The same puffs later clear in mistLayer: each starts small at Boo,
+     drifts out to its place (near ones first) and grows. At c = 1 the
+     frame is identical to mistLayer(0, P), so there is no handoff. */
+  function endCloud(c, P, bx, by) {
+    if (!spr) spr = makeSprites();
+
+    const k = mistBuf();
+    const gw = mg.width;
+    const gh = mg.height;
+
+    gx.globalCompositeOperation = 'source-over';
+    gx.clearRect(0, 0, gw, gh);
+
+    gx.globalAlpha = sm(0.5, 1, c);
+    if (gx.globalAlpha > 0) {
+      gx.fillStyle = '#fff';
+      gx.fillRect(0, 0, gw, gh);
+    }
+
+    for (const q of P) {
+      const t = clamp((c - q.d) / (1 - q.d), 0, 1);
+      if (t <= 0) continue;
+
+      const e = sm(0, 1, t);
+      const x = q.sx + (q.x - q.sx) * e;
+      const y = q.sy + (q.y - q.sy) * e;
+      const r = q.r * (0.45 + 0.55 * e);
+
+      gx.globalAlpha = sm(0, 0.6, t);
+      gx.save();
+      gx.translate(x * k, y * k);
+      gx.rotate(q.rot - q.spin * (1 - e) * 0.6);
+      gx.drawImage(q.s, -r * k, -r * k, r * 2 * k, r * 2 * k);
+      gx.restore();
+    }
+
+    gx.globalAlpha = 1;
+    gx.globalCompositeOperation = 'source-in';
+    mistGrad(gx, gw, gh);
+    gx.globalCompositeOperation = 'source-over';
+
+    ctx.drawImage(mg, 0, 0, W, H);
+  }
+
+  let endPuffs = null;
+
+  function makeEndPuffs(bx, by) {
+    const P = makePuffs();
+    const far = Math.hypot(W, H);
+
+    // Near puffs set off first, with a little randomness so the edge
+    // of the growing cloud stays ragged; each starts somewhere in Boo.
+    for (const q of P) {
+      q.d = 0.45 * Math.min(1, Math.hypot(q.x - bx, q.y - by) / far) +
+        Math.random() * 0.15;
+      q.sx = bx + (Math.random() - 0.5) * W * 0.3;
+      q.sy = by + (Math.random() - 0.5) * H * 0.08;
+    }
+
+    return P;
   }
 
   /* ---------- Fuzzy multi-lobed wisp sprites ---------- */
@@ -590,7 +661,8 @@
     const tx = Math.sin(now * 28 + idx) * 1.1 * tremorAmp;
     const ty = Math.cos(now * 23 + idx) * 0.9 * tremorAmp;
 
-    const wispAlpha = sm(0, 0.15, age) * (1 - sm(0, 0.25, p));
+    const wispAlpha =
+      sm(0, 0.15, age) * (1 - (it.fin ? sm(0.02, 0.3, p) : sm(0, 0.25, p)));
     const fuzz = clamp(CFG.wispFuzz, 0.2, 2.5);
 
     ctx.save();
@@ -644,11 +716,10 @@
     }
 
     if (puffAge > 0) {
-      // The last poof does not fade: it swells until it fills the screen.
-      const puffAlpha = sm(0, 0.2, p) * (it.fin ? 1 : 1 - sm(0.32, 1, p));
-      const fill = it.fin
-        ? 1 + (2.4 * Math.hypot(W, H) / model.puffDrawW - 1) * cover
-        : 1;
+      // Boo's poof swells and melts into the growing mist cloud.
+      const puffAlpha =
+        sm(0, 0.2, p) * (it.fin ? 1 - sm(0.3, 0.75, cover) : 1 - sm(0.32, 1, p));
+      const fill = it.fin ? 1 + 0.8 * sm(0, 0.75, cover) : 1;
 
       if (puffAlpha > 0.002) {
         const pc = model.puffCtx;
@@ -834,16 +905,15 @@
     const L = seq[seq.length - 1];
     const lt = L.t;
 
-    // Ending clock: starts when the last word poofs (only after html.ready).
+    // Ending clock: starts when Boo poofs (only after html.ready).
     const endT = wordsOn ? T - (lt.start + lt.grow + lt.hold) : -1;
-    const clearP = (endT - CFG.end.cover) / CFG.end.clear;
+    const clearT = endT - CFG.end.cover - CFG.end.settle;
 
-    if (clearP >= 0) {
-      // Full-screen mist clears over Home, like the opening mist.
+    if (endT >= CFG.end.cover && endPuffs) {
+      // Full-screen mist rests, then the same puffs clear over Home.
       if (!out) {
         out = true;
         mistDone = true;
-        puffs = null;
         ov.classList.remove('mist');
         ov.classList.add('out');
         root.classList.remove('intro-on');
@@ -851,12 +921,16 @@
         if (document.body) document.body.style.removeProperty('background');
       }
 
-      if (clearP >= 1) {
+      const q = clamp(clearT / CFG.end.clear, 0, 1);
+
+      if (q >= 1) {
+        endPuffs = null;
         ov.remove();
         return;
       }
 
-      mistLayer(clearP);
+      // Ease in, so the clearing starts from rest instead of a jolt.
+      mistLayer(q * q * (2 - q), endPuffs);
       raf = requestAnimationFrame(frame);
       return;
     }
@@ -881,17 +955,19 @@
         lt.hold += dt;
       }
 
-      const cover = endT > 0 ? sm(0, CFG.end.cover, endT) : 0;
+      const cover = endT > 0 ? clamp(endT / CFG.end.cover, 0, 1) : 0;
 
       for (const it of seq) {
         drawWord(it, T, cover);
       }
 
-      // The swelling poof takes on the mist's colour as it fills the screen.
+      // Boo's cloud spreads into the full-screen mist.
       if (cover > 0) {
-        ctx.globalAlpha = sm(0.35, 1, cover);
-        mistGrad(ctx, W, H);
-        ctx.globalAlpha = 1;
+        const bx = W * 0.5 + L.spec.dx * W;
+        const by = H * 0.5 + L.spec.dy * H;
+
+        if (!endPuffs) endPuffs = makeEndPuffs(bx, by);
+        endCloud(cover, endPuffs, bx, by);
       }
     }
 
