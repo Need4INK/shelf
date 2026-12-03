@@ -145,15 +145,11 @@
   let spr = null;
   let mistDone = false;
 
-  // Opening mist matches the launch images; the ending uses deep lavender.
-  const MIST = ['#faf7ff', '#beb0dc'];
-  const END_MIST = ['#e2d8f5', '#6f58a8'];
-
-  function mistGrad(x, w, h, cols = MIST) {
+  function mistGrad(x, w, h) {
     const g = x.createRadialGradient(0, 0, 0, 0, 0, 1);
 
-    g.addColorStop(0, cols[0]);
-    g.addColorStop(1, cols[1]);
+    g.addColorStop(0, '#faf7ff');
+    g.addColorStop(1, '#beb0dc');
 
     x.save();
     x.translate(w / 2, h * 0.46);
@@ -265,7 +261,7 @@
 
   /* The mist itself at progress p (0 = full screen, 1 = gone).
      Used by the opening and again by the ending, over Home. */
-  function mistLayer(p, cols) {
+  function mistLayer(p) {
     if (!spr) spr = makeSprites();
     if (!puffs) puffs = makePuffs();
 
@@ -319,7 +315,7 @@
     gx.globalAlpha = 1;
     gx.globalCompositeOperation = 'source-in';
 
-    mistGrad(gx, gw, gh, cols);
+    mistGrad(gx, gw, gh);
 
     gx.globalCompositeOperation = 'source-over';
 
@@ -857,7 +853,7 @@
         return;
       }
 
-      mistLayer(clearP, END_MIST);
+      mistLayer(clearP);
       raf = requestAnimationFrame(frame);
       return;
     }
@@ -891,7 +887,7 @@
       // The swelling poof takes on the mist's colour as it fills the screen.
       if (cover > 0) {
         ctx.globalAlpha = sm(0.35, 1, cover);
-        mistGrad(ctx, W, H, END_MIST);
+        mistGrad(ctx, W, H);
         ctx.globalAlpha = 1;
       }
     }
