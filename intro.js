@@ -776,6 +776,21 @@
         pc.arc(140, 140, 136, 0, Math.PI * 2);
         pc.fill();
 
+        // Boo's poof takes on the mist's lavender as it swells,
+        // so it is already mist-coloured when it melts into the cloud.
+        if (it.fin && cover > 0) {
+          const tint = pc.createRadialGradient(140, 140, 0, 140, 140, 140);
+          tint.addColorStop(0, '#faf7ff');
+          tint.addColorStop(1, '#d6cbea');
+
+          pc.globalCompositeOperation = 'source-atop';
+          pc.globalAlpha = sm(0, 0.6, cover);
+          pc.fillStyle = tint;
+          pc.fillRect(0, 0, 280, 280);
+          pc.globalAlpha = 1;
+        }
+
+        pc.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = puffAlpha;
 
         ctx.drawImage(
