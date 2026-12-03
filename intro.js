@@ -252,9 +252,18 @@
     mistLayer(p);
     ov.classList.remove('mist');
 
+    // Page colour behind the overlay: write it only when it really changes,
+    // and at most every 50 ms, so Home isn't restyled on every frame.
+    const now = performance.now();
+    if (now - bgAt < 50) return;
+
     const f = Math.pow(1 - p, 2);
     const col =
       `rgb(${14 + 176 * f | 0},${4 + 172 * f | 0},${22 + 198 * f | 0})`;
+
+    if (col === bgCol) return;
+    bgCol = col;
+    bgAt = now;
 
     root.style.setProperty('background', col, 'important');
 
@@ -262,6 +271,9 @@
       document.body.style.setProperty('background', col, 'important');
     }
   }
+
+  let bgCol = '';
+  let bgAt = -1e9;
 
   /* The mist itself at progress p (0 = full screen, 1 = gone).
      Used by the opening and again by the ending, over Home. */
@@ -986,6 +998,10 @@
     raf = requestAnimationFrame(frame);
   }
 
+  // Mist pieces are ready before the first frame, not built during it.
+  spr = makeSprites();
+  puffs = makePuffs();
+
   raf = requestAnimationFrame(frame);
 
   /* ---------- Wait for fonts and latest words ---------- */
@@ -1011,6 +1027,19 @@
     }
 
     wordsOn = true;
+
+    // Build the words now, one per task, in the quiet time before the
+    // first one appears, instead of on the frame it pops in. Only once
+    // the real font is in, so they look exactly as before.
+    Promise.resolve(font).then(() => {
+      const prep = i => {
+        if (destroyed || i >= seq.length) return;
+        const it = seq[i];
+        if (!it.m && T < it.t.start) it.m = buildWordModel(it.w, it.i, it.spec);
+        setTimeout(() => prep(i + 1), 0);
+      };
+      prep(0);
+    });
   });
 
 })();
