@@ -373,6 +373,10 @@
 
                     canvas.width = width * dpr;
                     canvas.height = height * dpr;
+                    // Same size in CSS as the drawing area: with 100vh the iPhone could stretch the drawing
+                    // taller than the page, so words meant to stop above the bottom bar landed behind it
+                    canvas.style.width = width + 'px';
+                    canvas.style.height = height + 'px';
                     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
                     moteBoxesValid = false;
 
@@ -512,7 +516,8 @@
                     const strokeWidth = Math.max(4.0, CONFIG.wordStrokeWidthBase * scale);
                     const baseGap = Math.round(16 * scale);
                     // Longer lines stay on the gentle arc so they read as one line
-                    const trajectoryStyle = (forceArc || words.length > 3) ? 'arc' : selectSpeechTrajectoryStyle(fairy);
+                    // Every line uses the gentle arc so it always reads as one line (the diagonals split short lines apart)
+                    const trajectoryStyle = 'arc';
                     refreshWordFloor();
                     const safePadX = Math.max(CONFIG.safeMarginXMin, Math.round(24 * scale));
                     const maxAllowedSpan = Math.max(120, width - safePadX * 2 - strokeWidth);
@@ -561,7 +566,10 @@
                     const maxStartX = Math.max(minStartX, width - safePadX - totalSpan + firstHalfOuterW);
                     const anchorStartX = Math.min(Math.max(fairy.x - wordMetrics[0].width * 0.25, minStartX), maxStartX);
 
-                    const wakeBelow = trajectoryStyle === 'diag-up'
+                    // Answering on Blue's line: go below it only if there is room above the bottom bar
+                    const wakeBelow = forceArc
+                        ? fairy.y + 110 * scale < wordFloorY - CONFIG.wordGlowPad * scale
+                        : trajectoryStyle === 'diag-up'
                         ? fairy.y < height - Math.max(125, 130 * scale)
                         : fairy.y < height - Math.max(155, 165 * scale);
                     const wakeSignY = wakeBelow ? 1 : -1;
