@@ -183,6 +183,8 @@
                     // No outline any more: this is the room kept around each word for its soft glow
                     wordStrokeWidthBase: 6,
                     wordShadowColor: 'rgba(8, 12, 32, 0.55)',
+                    // Soft dark mist behind each word: calms the busy covers right behind the letters
+                    wordMistAlpha: 0.5,
 
                     // Strict viewport boundary padding for words + their glow
                     safeMarginXMin: 24,
@@ -332,6 +334,8 @@
                 let respawnTimerId = null;
 
                 const dialogueState = {
+                    // Yellow flies over to Blue's line to answer it (see yellowApproachTarget)
+                    approach: null,
                     nextCycleAtSec: 2.2,
                     waitingSinceSec: null,
                     pendingYellowAtSec: null,
@@ -485,7 +489,7 @@
                     return chosen;
                 }
 
-                function beginNaturalSpeechSession(fairy, startTimeSec, holdUntilSec, lineWordList, speakDurSec) {
+                function beginNaturalSpeechSession(fairy, startTimeSec, holdUntilSec, lineWordList, speakDurSec, forceArc) {
                     const words = lineWordList && lineWordList.length ? lineWordList : fairy.theme.words;
                     const speakDur = speakDurSec || CONFIG.phraseSpeakDurationSec;
                     const scale = fairy.scale;
@@ -493,7 +497,7 @@
                     const strokeWidth = Math.max(4.0, CONFIG.wordStrokeWidthBase * scale);
                     const baseGap = Math.round(16 * scale);
                     // Longer lines stay on the gentle arc so they read as one line
-                    const trajectoryStyle = words.length > 3 ? 'arc' : selectSpeechTrajectoryStyle(fairy);
+                    const trajectoryStyle = (forceArc || words.length > 3) ? 'arc' : selectSpeechTrajectoryStyle(fairy);
                     refreshWordFloor();
                     const safePadX = Math.max(CONFIG.safeMarginXMin, Math.round(24 * scale));
                     const maxAllowedSpan = Math.max(120, width - safePadX * 2 - strokeWidth);
@@ -930,6 +934,7 @@
                     dialogueState.pendingYellowAtSec = null;
                     dialogueState.pendingHoldUntilSec = null;
                     dialogueState.yellowTriggered = false;
+                    dialogueState.approach = null;
                     dialogueState.nextCycleAtSec = clockSec + 1.5;
                 }
 
@@ -944,6 +949,7 @@
 
                     puffFairyAway(tappedFairy);
 
+                    dialogueState.approach = null;
                     dialogueState.waitingSinceSec = null;
                     dialogueState.pendingYellowAtSec = null;
                     dialogueState.pendingHoldUntilSec = null;
@@ -1037,6 +1043,12 @@
                                 yellowStartSec + yellowDur + CONFIG.sentenceHoldDurationSec + extraWords * 0.35;
 
                             beginNaturalSpeechSession(blueFairy, nowSec, holdUntilSec, blueWords, blueDur);
+                            dialogueState.approach = {
+                                bluePhrase: blueFairy.speechSession ? blueFairy.speechSession.phrase : null,
+                                startSec: nowSec,
+                                speakStartSec: null,
+                                speakDur: yellowDur
+                            };
                             dialogueState.pendingYellowAtSec = yellowStartSec;
                             dialogueState.pendingHoldUntilSec = holdUntilSec;
                             dialogueState.pendingYellowWords = yellowWords;
@@ -1057,13 +1069,26 @@
                         dialogueState.pendingYellowAtSec !== null &&
                         nowSec >= dialogueState.pendingYellowAtSec
                     ) {
+                        // Yellow answers once she has flown close to Blue's line (or after 2 s at most)
+                        const ap = yellowApproachTarget(nowSec);
+                        const near = !ap || Math.hypot(yellowFairy.x - ap.x, yellowFairy.y - ap.y) < 85 * yellowFairy.scale;
+                        const lateBy = nowSec - dialogueState.pendingYellowAtSec;
+                        if (!near && lateBy < 2.0) return;
+
                         dialogueState.yellowTriggered = true;
+                        // Blue's words wait for the answer: shift their fade and the next talk by the delay
+                        if (dialogueState.approach && dialogueState.approach.bluePhrase) {
+                            dialogueState.approach.bluePhrase.words.forEach(function (w) { w.puffAtSec += lateBy; });
+                        }
+                        if (dialogueState.pendingHoldUntilSec) dialogueState.pendingHoldUntilSec += lateBy;
+                        dialogueState.nextCycleAtSec += lateBy;
                         const holdUntil =
                             dialogueState.pendingHoldUntilSec ||
                             nowSec + CONFIG.phraseSpeakDurationSec + CONFIG.sentenceHoldDurationSec;
                         dialogueState.pendingYellowAtSec = null;
+                        if (dialogueState.approach) dialogueState.approach.speakStartSec = nowSec;
                         beginNaturalSpeechSession(yellowFairy, nowSec, holdUntil,
-                            dialogueState.pendingYellowWords, dialogueState.pendingYellowDur);
+                            dialogueState.pendingYellowWords, dialogueState.pendingYellowDur, !!dialogueState.approach);
                     }
                 }
 
@@ -1349,7 +1374,7 @@
                 // then just placed every frame: the glow costs nothing while the word floats.
                 function buildWordSprite(phrase, w) {
                     const s = phrase.scale;
-                    const pad = Math.ceil(16 * s);
+                    const pad = Math.ceil(26 * s);
                     const sw = Math.ceil(w.width + pad * 2);
                     const sh = Math.ceil(phrase.fontSize * 1.6 + pad * 2);
                     const c = document.createElement('canvas');
@@ -1362,6 +1387,20 @@
                     q.textAlign = 'center';
                     q.textBaseline = 'middle';
                     const cx = sw / 2, cy = sh / 2;
+                    // 0. soft dark mist: an oval that fades to nothing at its edges, wider than the word
+                    //    so neighbouring words melt into one hazy band
+                    q.save();
+                    q.translate(cx, cy);
+                    q.scale(w.width * 0.5 + 22 * s, phrase.fontSize * 0.95);
+                    const mist = q.createRadialGradient(0, 0, 0, 0, 0, 1);
+                    mist.addColorStop(0, 'rgba(10, 12, 30, ' + CONFIG.wordMistAlpha + ')');
+                    mist.addColorStop(0.55, 'rgba(10, 12, 30, ' + (CONFIG.wordMistAlpha * 0.6) + ')');
+                    mist.addColorStop(1, 'rgba(10, 12, 30, 0)');
+                    q.fillStyle = mist;
+                    q.beginPath();
+                    q.arc(0, 0, 1, 0, Math.PI * 2);
+                    q.fill();
+                    q.restore();
                     q.fillStyle = phrase.wordFill;
                     // 1. soft dark shadow underneath, so the letters read on any shelf colour
                     q.shadowColor = CONFIG.wordShadowColor;
@@ -1483,6 +1522,50 @@
                 // --------------------------------------------------------------------
                 // 8. CONTINUOUS FAIRY FLIGHT KINEMATICS & ANIMATION LOOP
                 // --------------------------------------------------------------------
+                // Where Yellow heads while Blue talks and while she answers: she waits near the start of
+                // Blue's line, then flies along it as she speaks, so her answer lands right next to it.
+                // Returns {x, y, w}; w is how strongly it overrides her own wandering (eases in and out).
+                function yellowApproachTarget(nowSec) {
+                    const st = dialogueState.approach;
+                    if (!st) return null;
+                    const s = yellowFairy.scale;
+                    let n = 0, sumY = 0, left = Infinity, right = -Infinity;
+                    if (st.bluePhrase) {
+                        st.bluePhrase.words.forEach(function (w) {
+                            if (w.state === 'scheduled') return;
+                            n++;
+                            sumY += w.baseY;
+                            left = Math.min(left, w.baseX - w.width * 0.5);
+                            right = Math.max(right, w.baseX + w.width * 0.5);
+                        });
+                    }
+                    let y;
+                    if (n) {
+                        y = sumY / n;
+                    } else {
+                        left = right = blueFairy.x;
+                        y = blueFairy.y;
+                    }
+                    const smooth = function (t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+                    // Wait just before the line's start, so Blue's next words are not nudged out of her way
+                    let x = left - 40 * s;
+                    let wgt = smooth((nowSec - st.startSec) / 1.4);
+                    if (st.speakStartSec !== null) {
+                        const p = Math.max(0, Math.min(1, (nowSec - st.speakStartSec) / st.speakDur));
+                        x += p * Math.max(100 * s, right - left + 40 * s);
+                        const out = (nowSec - st.speakStartSec - st.speakDur) / 1.2;
+                        if (out >= 1) { dialogueState.approach = null; return null; }
+                        if (out > 0) wgt *= 1 - smooth(out);
+                    }
+                    const marginX = Math.max(65, width * 0.08);
+                    const marginY = Math.max(65, height * 0.10);
+                    return {
+                        x: Math.min(Math.max(x, marginX), width - marginX),
+                        y: Math.min(Math.max(y, marginY), height - marginY),
+                        w: wgt
+                    };
+                }
+
                 function updateFairiesPhysics(dt, nowSec) {
                     fairies.forEach(function (f) {
                         if (!f.visible) return;
@@ -1509,6 +1592,14 @@
 
                                 targetX = Math.min(Math.max(wander.x + bellEnvelope * session.glideBiasX, marginX), width - marginX);
                                 targetY = Math.min(Math.max(wander.y + bellEnvelope * session.glideBiasY, marginY), height - marginY);
+                            }
+                        }
+
+                        if (f === yellowFairy && dialogueState.approach) {
+                            const ap = yellowApproachTarget(nowSec);
+                            if (ap) {
+                                targetX += (ap.x - targetX) * ap.w;
+                                targetY += (ap.y - targetY) * ap.w;
                             }
                         }
 
