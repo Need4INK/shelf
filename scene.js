@@ -345,7 +345,8 @@ function spawn(night,day,now){
   if(day>.5){const n=3+(Math.random()*4|0),dir=Math.random()<.5?1:-1,y=50+Math.random()*150,v=(45+Math.random()*25)*dir;
     for(let i=0;i<n;i++)fly.push({k:'b',x:dir>0?-30-i*18-Math.random()*20:W+30+i*18+Math.random()*20,y:y+(i%2?1:-1)*i*7,v,s:.8+Math.random()*.4,ph:Math.random()*6});
   }else if(night>.6){const dir=Math.random()<.5?1:-1,s=.55+Math.random()*.6;
-    fly.push({k:'d',x:dir>0?-80:W+80,y:40+Math.random()*170,v:(22+Math.random()*22)*dir*s,s,ph:Math.random()*6,fire:Math.random()<.45?.3+Math.random()*.4:-1,ft:0});
+    const v=(22+Math.random()*22)*dir*s;
+    fly.push({k:'d',x:dir>0?-80:W+80,y:40+Math.random()*170,v,s,ph:Math.random()*6,fire:Math.random()<.45?.3+Math.random()*.4:-1,ft:0,sp:Math.abs(v),fp:0,f:0,wf:.6,pitch:0,jx:20,jy:-10,ha:0,co:2.5});
   }
   nextSpawn=now+(day>.5?5+Math.random()*7:8+Math.random()*10);
 }
@@ -360,32 +361,49 @@ function wing(c,f,shade){
   c.quadraticCurveTo(-24,-12*f,-26,-8*f);c.quadraticCurveTo(-18,-6*f,-18,-3*f);c.quadraticCurveTo(-10,-3,-8,0);c.closePath();c.fill();
 }
 function drawDragon(c,d,t,dt,P){
-  const f=Math.sin(t*4.2+d.ph),wf=.25+.95*(f*.5+.5);
-  const y=d.y+Math.sin(t*1.1+d.ph)*6-f*2;
-  c.save();c.translate(d.x,y);c.scale(d.s*(d.v>0?1:-1),d.s);
+  // swoop flight: rolling waves, flaps hard climbing, glides on spread wings going down, tilts with the path
+  const v0=Math.abs(d.v),om=Math.min(1.1,Math.max(.45,.9*v0/36)),A=28,th=t*om+d.ph,dy=A*om*Math.cos(th),dyN=dy/(A*om);
+  const sp=v0*(1+.4*dyN);d.sp=L1(d.sp,sp,dt*2.5);
+  const glide=dyN>.22,dir=d.v>0?1:-1;
+  if(glide){d.fp+=dt*2;d.f=L1(d.f,0,dt*4);d.wf=L1(d.wf,.95+Math.sin(t*3+d.ph)*.04,dt*5)}
+  else{d.fp+=dt*(4.2+4*Math.max(0,-dyN));d.f=Math.sin(d.fp);d.wf=L1(d.wf,.25+.95*(d.f*.5+.5),dt*18)}
+  d.pitch=L1(d.pitch,Math.max(-.6,Math.min(.75,Math.atan2(dy,Math.max(d.sp,25))*.9)),dt*4);
+  // sinuous neck: head held steady, stretches in glides, lifts climbing, glances around, ripple up the neck each wingbeat
+  const reach=glide?1:Math.max(0,Math.min(1,d.pitch/.5))*.6,up=Math.max(0,Math.min(1,-d.pitch/.45));
+  const look=Math.sin(t*.37+d.ph*1.7)>.75?Math.sin(t*1.3+d.ph)*.35:0,k=dt*14;
+  d.jx=L1(d.jx,20+6*reach-up,k);
+  d.jy=L1(d.jy,-10+3*reach-5*up+d.f*2+1.8*Math.sin(d.fp-1.9),k);
+  d.ha=L1(d.ha,.18*reach-.35*up+look-d.pitch*.5+.16*Math.sin(d.fp-2.6),k);
+  d.co=L1(d.co,2.8*(1-reach)+1.5*up+3.2*Math.sin(d.fp-1.1),k);
+  const wf=d.wf,y=d.y+A*Math.sin(th)-d.f*2;
+  c.save();c.translate(d.x,y);c.rotate(d.pitch*dir);c.scale(d.s*dir,d.s);
   const dark='#0f0420',rim=rgb(mix(P[6],[0,0,0],.4));
   wing(c,-wf*.8+.25,rim);                   // far wing
-  const ty=6+Math.sin(t*2+d.ph)*4;
-  c.fillStyle=dark;c.beginPath();           // tail, body, neck, head (all curves: no hard corners)
-  c.moveTo(-46,ty);c.quadraticCurveTo(-30,-2,-14,-2);
-  c.quadraticCurveTo(0,-6,10,-4);c.quadraticCurveTo(15,-7,19,-12);
-  c.quadraticCurveTo(23,-16,29,-14.5);c.quadraticCurveTo(34,-12.8,33.5,-11);c.quadraticCurveTo(30,-9.3,26,-9);c.quadraticCurveTo(22,-8.5,21,-7);
-  c.quadraticCurveTo(16,0,10,4);c.quadraticCurveTo(-4,7,-14,4);c.quadraticCurveTo(-30,6,-46,ty);c.fill();
+  const ty=6+Math.sin(t*2+d.ph)*4,jx=d.jx,jy=d.jy,ca=Math.cos(d.ha),sa=Math.sin(d.ha);
+  const sx=jx-10,ln=Math.hypot(sx,jy)||1,nx=jy/ln,ny=-sx/ln,mx=(10+jx)/2+nx*d.co,my=jy/2+ny*d.co;
+  c.fillStyle=dark;c.beginPath();           // tail, body, neck (all curves: no hard corners)
+  c.moveTo(-46,ty);c.quadraticCurveTo(-30,-2,-14,-2);c.quadraticCurveTo(0,-6,10,-4);
+  c.quadraticCurveTo(mx+nx*3.2,my+ny*3.2,jx+sa*2.6,jy-ca*2.6);c.lineTo(jx-sa*3.2,jy+ca*3.2);c.quadraticCurveTo(mx-nx*3.6+1,my-ny*3.6,10,4);
+  c.quadraticCurveTo(-4,7,-14,4);c.quadraticCurveTo(-30,6,-46,ty);c.fill();
   c.beginPath();c.moveTo(-45,ty);c.quadraticCurveTo(-51,ty-7,-56,ty-4);c.quadraticCurveTo(-53,ty,-56,ty+5);c.quadraticCurveTo(-50,ty+4,-45,ty);c.fill();   // tail spade
-  c.beginPath();c.moveTo(21,-13);c.quadraticCurveTo(18,-18,13,-20);c.quadraticCurveTo(19,-17.5,24.5,-14.5);c.fill();                                       // swept-back horn
   c.beginPath();c.moveTo(-1,3);c.quadraticCurveTo(0,8,5,9);c.quadraticCurveTo(3,6,3,3);c.fill();                                                           // legs, tucked
   c.beginPath();c.moveTo(-11,3.5);c.quadraticCurveTo(-10,8.5,-5,9.5);c.quadraticCurveTo(-7,6.5,-7,3.5);c.fill();
+  c.save();c.translate(jx,jy);c.rotate(d.ha);                                                       // head and swept-back horn, at the end of the neck
+  c.beginPath();c.moveTo(-1.5,-2.8);c.quadraticCurveTo(3,-6,9,-4.5);c.quadraticCurveTo(14,-2.8,13.5,-1);c.quadraticCurveTo(10,.7,6,1);c.quadraticCurveTo(2,1.8,-1.5,3.4);c.closePath();c.fill();
+  c.beginPath();c.moveTo(1,-3);c.quadraticCurveTo(-2,-8,-7,-10);c.quadraticCurveTo(-1,-7.5,4.5,-4.5);c.fill();
+  c.restore();
   wing(c,wf,dark);                                                                                  // near wing
-  // fire breath
+  // fire breath, from the mouth: follows the head
   if(d.fire>0){const pos=d.v>0?d.x/W:1-d.x/W;
     if(Math.abs(pos-d.fire)<.06){d.ft=Math.min(1,d.ft+dt*3)}else d.ft=Math.max(0,d.ft-dt*2);
-    if(d.ft>0){c.globalCompositeOperation='lighter';
-      for(let i=0;i<9;i++){const k=i/9,r=(3+k*9)*d.ft,xx=34+k*38*d.ft,yy=-10+Math.sin(t*20+i)*2*k+k*6;
+    if(d.ft>0){c.translate(jx,jy);c.rotate(d.ha);c.globalCompositeOperation='lighter';
+      for(let i=0;i<9;i++){const k=i/9,r=(3+k*9)*d.ft,xx=14+k*38*d.ft,yy=-.5+Math.sin(t*20+i)*2*k+k*6;
         const g=c.createRadialGradient(xx,yy,0,xx,yy,r);g.addColorStop(0,`rgba(255,${230-k*120|0},120,${.9*(1-k)*d.ft})`);g.addColorStop(1,'rgba(255,80,20,0)');
         c.fillStyle=g;c.beginPath();c.arc(xx,yy,r,0,7);c.fill()}}
   }
   c.restore();
 }
+const L1=(a,b,k)=>a+(b-a)*Math.min(1,k);
 
 /* ---------- candle ---------- */
 const DIM=.6,dimL=document.getElementById('dimL'),dimR=document.getElementById('dimR'),dimSL=document.getElementById('dimSL'),dimSR=document.getElementById('dimSR');let dimLv='',dimRv='';
@@ -816,7 +834,7 @@ function draw(){
   wxFogBanks(c,true,t,dt);
   // flyers (behind castle for depth)
   if(t>nextSpawn&&fly.length<9)spawn(night,day,t);
-  for(const f of fly){f.x+=f.v*dt}
+  for(const f of fly){f.x+=(f.k==='d'?(f.v>0?f.sp:-f.sp):f.v)*dt}
   for(let i=fly.length-1;i>=0;i--)if(fly[i].x<-140||fly[i].x>W+140)fly.splice(i,1);
   const birdCol=rgb(mix([40,30,60],[20,10,35],warm));
   for(const f of fly){if(f.k==='b')drawBird(c,f,t,birdCol);else drawDragon(c,f,t,dt,P)}
