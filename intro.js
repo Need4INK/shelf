@@ -71,7 +71,7 @@
     // Ending: the last word's poof swells to a full-screen mist,
     // which then clears like the opening mist to reveal Home.
     end: {
-      cover: 0.7,
+      cover: 1.4,
       clear: 2.6
     }
   };
@@ -644,7 +644,7 @@
       // The last poof does not fade: it swells until it fills the screen.
       const puffAlpha = sm(0, 0.2, p) * (it.fin ? 1 : 1 - sm(0.32, 1, p));
       const fill = it.fin
-        ? 1 + (2.4 * Math.hypot(W, H) / model.puffDrawW - 1) * cover * cover
+        ? 1 + (2.4 * Math.hypot(W, H) / model.puffDrawW - 1) * cover
         : 1;
 
       if (puffAlpha > 0.002) {
