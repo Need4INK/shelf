@@ -66,6 +66,13 @@
       grow: 0.3,
       hold: 0.2,
       fade: 1.1
+    },
+
+    // Ending: the last word's poof swells to a full-screen mist,
+    // which then clears like the opening mist to reveal Home.
+    end: {
+      cover: 0.7,
+      clear: 2.6
     }
   };
 
@@ -238,6 +245,23 @@
       return;
     }
 
+    mistLayer(p);
+    ov.classList.remove('mist');
+
+    const f = Math.pow(1 - p, 2);
+    const col =
+      `rgb(${14 + 176 * f | 0},${4 + 172 * f | 0},${22 + 198 * f | 0})`;
+
+    root.style.setProperty('background', col, 'important');
+
+    if (document.body) {
+      document.body.style.setProperty('background', col, 'important');
+    }
+  }
+
+  /* The mist itself at progress p (0 = full screen, 1 = gone).
+     Used by the opening and again by the ending, over Home. */
+  function mistLayer(p) {
     if (!spr) spr = makeSprites();
     if (!puffs) puffs = makePuffs();
 
@@ -296,17 +320,6 @@
     gx.globalCompositeOperation = 'source-over';
 
     ctx.drawImage(mg, 0, 0, W, H);
-    ov.classList.remove('mist');
-
-    const f = Math.pow(1 - p, 2);
-    const col =
-      `rgb(${14 + 176 * f | 0},${4 + 172 * f | 0},${22 + 198 * f | 0})`;
-
-    root.style.setProperty('background', col, 'important');
-
-    if (document.body) {
-      document.body.style.setProperty('background', col, 'important');
-    }
   }
 
   /* ---------- Fuzzy multi-lobed wisp sprites ---------- */
@@ -540,7 +553,7 @@
     };
   }
 
-  function drawWord(it, now) {
+  function drawWord(it, now, cover) {
     const tm = it.t;
     const age = now - tm.start;
     const totalDur = tm.grow + tm.hold + tm.fade;
@@ -628,7 +641,11 @@
     }
 
     if (puffAge > 0) {
-      const puffAlpha = sm(0, 0.2, p) * (1 - sm(0.32, 1, p));
+      // The last poof does not fade: it swells until it fills the screen.
+      const puffAlpha = sm(0, 0.2, p) * (it.fin ? 1 : 1 - sm(0.32, 1, p));
+      const fill = it.fin
+        ? 1 + (2.4 * Math.hypot(W, H) / model.puffDrawW - 1) * cover * cover
+        : 1;
 
       if (puffAlpha > 0.002) {
         const pc = model.puffCtx;
@@ -688,10 +705,10 @@
 
         ctx.drawImage(
           model.puffBuf,
-          -model.puffDrawW * 0.5,
-          -model.puffDrawH * 0.5,
-          model.puffDrawW,
-          model.puffDrawH
+          -model.puffDrawW * 0.5 * fill,
+          -model.puffDrawH * 0.5 * fill,
+          model.puffDrawW * fill,
+          model.puffDrawH * fill
         );
       }
     }
@@ -811,13 +828,40 @@
 
     ctx.clearRect(0, 0, W, H);
 
+    const L = seq[seq.length - 1];
+    const lt = L.t;
+
+    // Ending clock: starts when the last word poofs (only after html.ready).
+    const endT = wordsOn ? T - (lt.start + lt.grow + lt.hold) : -1;
+    const clearP = (endT - CFG.end.cover) / CFG.end.clear;
+
+    if (clearP >= 0) {
+      // Full-screen mist clears over Home, like the opening mist.
+      if (!out) {
+        out = true;
+        mistDone = true;
+        puffs = null;
+        ov.classList.remove('mist');
+        ov.classList.add('out');
+        root.classList.remove('intro-on');
+        root.style.removeProperty('background');
+        if (document.body) document.body.style.removeProperty('background');
+      }
+
+      if (clearP >= 1) {
+        ov.remove();
+        return;
+      }
+
+      mistLayer(clearP);
+      raf = requestAnimationFrame(frame);
+      return;
+    }
+
     ctx.fillStyle = '#0e0416';
     ctx.fillRect(0, 0, W, H);
 
     mistDraw(T);
-
-    const L = seq[seq.length - 1];
-    const lt = L.t;
 
     if (wordsOn) {
       /*
@@ -834,26 +878,17 @@
         lt.hold += dt;
       }
 
+      const cover = endT > 0 ? sm(0, CFG.end.cover, endT) : 0;
+
       for (const it of seq) {
-        drawWord(it, T);
+        drawWord(it, T, cover);
       }
 
-      if (
-        !out &&
-        T > lt.start + lt.grow + lt.hold + 0.25
-      ) {
-        out = true;
-        ov.classList.add('out');
-        root.classList.remove('intro-on');
-      }
-
-      if (
-        out &&
-        mistDone &&
-        T > lt.start + lt.grow + lt.hold + lt.fade
-      ) {
-        ov.remove();
-        return;
+      // The swelling poof takes on the mist's colour as it fills the screen.
+      if (cover > 0) {
+        ctx.globalAlpha = sm(0.35, 1, cover);
+        mistGrad(ctx, W, H);
+        ctx.globalAlpha = 1;
       }
     }
 
