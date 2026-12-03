@@ -356,7 +356,7 @@ function drawBird(c,b,t,col){
 }
 function wing(c,f,shade){
   c.fillStyle=shade;c.beginPath();c.moveTo(4,-3);
-  c.quadraticCurveTo(0,-14*f,-6,-26*f);c.lineTo(-30,-20*f);
+  c.quadraticCurveTo(0,-14*f,-6,-26*f);c.quadraticCurveTo(-19,-27*f,-30,-20*f);
   c.quadraticCurveTo(-24,-12*f,-26,-8*f);c.quadraticCurveTo(-18,-6*f,-18,-3*f);c.quadraticCurveTo(-10,-3,-8,0);c.closePath();c.fill();
 }
 function drawDragon(c,d,t,dt,P){
@@ -365,14 +365,16 @@ function drawDragon(c,d,t,dt,P){
   c.save();c.translate(d.x,y);c.scale(d.s*(d.v>0?1:-1),d.s);
   const dark='#0f0420',rim=rgb(mix(P[6],[0,0,0],.4));
   wing(c,-wf*.8+.25,rim);                   // far wing
-  c.fillStyle=dark;c.beginPath();           // tail, body, neck, head
-  c.moveTo(-46,6+Math.sin(t*2+d.ph)*4);c.quadraticCurveTo(-30,-2,-14,-2);
-  c.quadraticCurveTo(0,-6,10,-4);c.quadraticCurveTo(16,-8,20,-13);
-  c.lineTo(28,-14);c.lineTo(33,-11);c.lineTo(27,-9);c.lineTo(22,-8);
-  c.quadraticCurveTo(16,0,10,4);c.quadraticCurveTo(-4,7,-14,4);c.quadraticCurveTo(-30,6,-46,6+Math.sin(t*2+d.ph)*4);c.fill();
-  c.beginPath();c.moveTo(-46,6+Math.sin(t*2+d.ph)*4);c.lineTo(-54,2);c.lineTo(-50,9);c.fill();     // tail spade
-  c.beginPath();c.moveTo(22,-13);c.lineTo(18,-19);c.lineTo(24,-14);c.fill();                       // horn
-  c.fillRect(0,2,3,6);c.fillRect(-10,3,3,6);                                                        // legs
+  const ty=6+Math.sin(t*2+d.ph)*4;
+  c.fillStyle=dark;c.beginPath();           // tail, body, neck, head (all curves: no hard corners)
+  c.moveTo(-46,ty);c.quadraticCurveTo(-30,-2,-14,-2);
+  c.quadraticCurveTo(0,-6,10,-4);c.quadraticCurveTo(15,-7,19,-12);
+  c.quadraticCurveTo(23,-16,29,-14.5);c.quadraticCurveTo(34,-12.8,33.5,-11);c.quadraticCurveTo(30,-9.3,26,-9);c.quadraticCurveTo(22,-8.5,21,-7);
+  c.quadraticCurveTo(16,0,10,4);c.quadraticCurveTo(-4,7,-14,4);c.quadraticCurveTo(-30,6,-46,ty);c.fill();
+  c.beginPath();c.moveTo(-45,ty);c.quadraticCurveTo(-51,ty-7,-56,ty-4);c.quadraticCurveTo(-53,ty,-56,ty+5);c.quadraticCurveTo(-50,ty+4,-45,ty);c.fill();   // tail spade
+  c.beginPath();c.moveTo(21,-13);c.quadraticCurveTo(18,-18,13,-20);c.quadraticCurveTo(19,-17.5,24.5,-14.5);c.fill();                                       // swept-back horn
+  c.beginPath();c.moveTo(-1,3);c.quadraticCurveTo(0,8,5,9);c.quadraticCurveTo(3,6,3,3);c.fill();                                                           // legs, tucked
+  c.beginPath();c.moveTo(-11,3.5);c.quadraticCurveTo(-10,8.5,-5,9.5);c.quadraticCurveTo(-7,6.5,-7,3.5);c.fill();
   wing(c,wf,dark);                                                                                  // near wing
   // fire breath
   if(d.fire>0){const pos=d.v>0?d.x/W:1-d.x/W;
