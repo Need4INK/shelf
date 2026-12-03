@@ -5,7 +5,7 @@
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="book-60">
+<meta name="app-version" content="book-61">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -295,24 +295,12 @@ function render(){
     const i=ALL.findIndex(x=>x.id===id);if(i>=0)ALL[i]=k;if(!editing)render();
     const sv=document.getElementById('saved');sv.textContent='Saved';sv.classList.add('show');clearTimeout(save.t);save.t=setTimeout(()=>sv.classList.remove('show'),1100);
   };
-  // Find cover (from the camera's menu): look it up again by ISBN / title; touches the cover and nothing else
-  const findCover=async()=>{
-    if(seeking)return;const run=++seek,ed0=editing;seeking=true;showCover();
-    const p=await Store.findCover(editing?draft:b).catch(()=>null);
-    if(run!==seek||editing!==ed0)return;seeking=false;
-    if(p)return useCover(p.blob,p.color);
-    showCover();
-    const hasCover=newCoverURL||Store.hasPic((editing?draft:b).cover),sp=bkEl.querySelector('.bk-ph span');
-    if(!hasCover&&sp){sp.textContent='no cover found';setTimeout(()=>{if(run===seek)showCover()},1800)}
-    else{const sv=document.getElementById('saved');sv.textContent='No cover found';sv.classList.add('show');clearTimeout(save.t);
-      save.t=setTimeout(()=>{sv.classList.remove('show');setTimeout(()=>{sv.textContent='Saved'},400)},1800)}
-  };
   document.getElementById('covcam').onclick=async()=>{
     const src=editing?draft:b;
     const cur=editing&&newCover?{blob:newCover}:Store.hasPic(real.cover)?Store.getCoverBlob(id).then(bl=>bl&&{blob:bl},()=>null):null;
-    const ed0=editing,r=await CoverPhoto.change(cur,src.title,{find:true});if(!r||editing!==ed0)return;
-    if(r==='find')return findCover();
-    seek++;seeking=false;useCover(r,undefined);
+    // Find cover online runs inside the menu: if nothing is found she can still fix the picture or take a photo
+    const ed0=editing,r=await CoverPhoto.change(cur,src.title,{find:()=>Store.findCover(editing?draft:b)});if(!r||editing!==ed0)return;
+    seek++;seeking=false;if(r instanceof Blob)useCover(r,undefined);else useCover(r.blob,r.color);
   };
   // remove: first tap asks, second tap removes; the shelf then offers Undo for a few seconds
   const rm=document.getElementById('rm');

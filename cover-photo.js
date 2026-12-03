@@ -435,7 +435,8 @@ const CoverPhoto = (() => {
   const ICON_FIX = '<svg viewBox="0 0 24 24" fill="none" stroke="#f1cf7c" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M8 8l8 1-1 7-8-1z" stroke-width="1.4"/></svg>';
   const ICON_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="#f1cf7c" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.6"/></svg>';
   const ICON_FIND = '<svg viewBox="0 0 24 24" fill="none" stroke="#f1cf7c" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>';
-  /* "Change cover": fix the current picture, take a new one, or (find) look it up online; resolves 'fix' | 'new' | 'find' | null */
+  /* "Change cover": fix the current picture, take a new one, or (find) look it up online; resolves { a: 'fix' | 'new' | 'found' } | null.
+     find() runs while the menu stays open: a cover found closes it; none found leaves the other choices to try */
   /* shown at once on the tap; the current cover (a promise) is filled in when it is ready, then "Fix this cover" appears */
   function chooser(curP, title, find) {
     addCSS();
@@ -457,9 +458,15 @@ const CoverPhoto = (() => {
         c = v; url = URL.createObjectURL(v.blob); fix.hidden = false;
         if (cur) setBook(cur, { title: title || '', cover: url, color: null });
       }, () => {});
-      const close = a => { open = false; box.remove(); if (url) URL.revokeObjectURL(url); res(a ? { a, c } : null); };
+      const close = (a, p) => { open = false; box.remove(); if (url) URL.revokeObjectURL(url); res(a ? { a, c, p } : null); };
       box.querySelector('.no').onclick = () => close(null);
-      box.querySelectorAll('.cph-ch').forEach(b => b.onclick = () => close(b.dataset.a));
+      box.querySelectorAll('.cph-ch').forEach(b => b.onclick = async () => {
+        if (b.dataset.a !== 'find') return close(b.dataset.a);
+        const sm = b.querySelector('small'); b.disabled = true; sm.textContent = 'Looking it up…';
+        const p = await Promise.resolve().then(find).catch(() => null); if (!open) return;
+        if (p) return close('found', p);
+        sm.textContent = 'No cover found. Try a photo instead';
+      });
     });
   }
   async function edit(blobOrFile, start) {
@@ -469,10 +476,10 @@ const CoverPhoto = (() => {
   }
   /* current: { blob } of the saved cover now, or a promise of it (null = plain mushroom cover); title for the chooser.
      Always opens the chooser straight away: its "New photo" button is a fresh tap, which iPhone needs to open the photo picker.
-     opts.find: also offer "Find cover online"; choosing it resolves 'find' (the page does the lookup) */
+     opts.find: () => Promise<{ blob, color } | null>, offered as "Find cover online"; a cover found resolves that { blob, color } */
   async function change(current, title, opts) {
     const r = await chooser(current, title, opts && opts.find); if (!r) return null;
-    if (r.a === 'find') return 'find';
+    if (r.a === 'found') return r.p;
     // fix: look for a cover inside the picture (a photo at an angle); if none is clearly smaller, start on its edges
     if (r.a === 'fix' && r.c) return edit(r.c.blob, 'full');
     const f = await chooseFile(); if (!f) return null;
