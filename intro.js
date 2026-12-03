@@ -72,7 +72,7 @@
     // the mist rests (settle), then clears over Home (clear).
     end: {
       cover: 1.0,
-      settle: 0.1,
+      settle: 0,
       clear: 2.1
     }
   };
