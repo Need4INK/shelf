@@ -102,8 +102,8 @@
 
   const SLOW = location.hash === '#slowintro' ? 6 : 1;
 
-  // Whole intro plays 1.25x faster (7.9 s -> 6.3 s), every step in proportion.
-  const SPEED = 1.25;
+  // Intro clock speed (1 = original timing, about 7.9 s with the ending).
+  const SPEED = 1;
 
   const cv = ov.querySelector('canvas');
   if (!cv) {
