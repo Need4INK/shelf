@@ -965,6 +965,59 @@
   let wordsOn = false;
   let out = false;
 
+  /*
+    Each word waits for a tap ("cast the spell"). Taps are counted, so
+    quick taps play the words on their usual schedule; while a word
+    waits, a faint lavender ripple pulses where it will appear.
+  */
+  let taps = 0;
+  let waiting = false;
+  let waitT = 0;
+  let ripA = 0;
+  let ripT = 0;
+  let ripK = 0;
+
+  ov.addEventListener('pointerdown', e => {
+    if (out) return;
+    e.preventDefault();
+    if (taps < seq.length) taps++;
+    if (ip) ip.mark('tap ' + taps);
+  });
+
+  function drawRipple(dt) {
+    waitT = waiting ? waitT + dt : 0;
+    if (waiting) ripK = taps;
+
+    const target = waiting && wordsOn && waitT > 0.4 ? 1 : 0;
+    ripA += (target - ripA) * Math.min(1, dt * (target ? 2.5 : 8));
+    if (ripA < 0.01) { ripA = 0; ripT = 0; return; }
+    ripT += dt;
+
+    const sp = seq[ripK].spec;
+    const x = W * 0.5 + sp.dx * W;
+    const y = H * 0.5 + sp.dy * H;
+    const R = Math.min(W, H) * 0.13 * (sp.scale > 1 ? 1.4 : 1);
+    const PER = 2.6;
+
+    ctx.save();
+    ctx.strokeStyle = '#d6cbea';
+    for (let n = 0; n < 2; n++) {
+      const p = ((ripT + n * PER / 2) % PER) / PER;
+      if (ripT < n * PER / 2) continue;
+      const a = ripA * Math.min(1, p * 6) * (1 - p) * (1 - p);
+      const r = R * (0.15 + p);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.globalAlpha = a * 0.12;
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.globalAlpha = a * 0.4;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function frame(now) {
     if (destroyed) return;
     if (ip) {
@@ -978,6 +1031,13 @@
 
     lastTs = now;
     T += dt;
+
+    // The next untapped word (and all after it) waits for its tap.
+    waiting = taps < seq.length && T >= seq[taps].t.start;
+    if (waiting) {
+      const d = T - seq[taps].t.start;
+      for (let j = taps; j < seq.length; j++) seq[j].t.start += d;
+    }
 
     ctx.clearRect(0, 0, W, H);
 
@@ -1019,6 +1079,7 @@
     ctx.fillRect(0, 0, W, H);
 
     mistDraw(T);
+    drawRipple(dt);
 
     if (wordsOn) {
       /*
