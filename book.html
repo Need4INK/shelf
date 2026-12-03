@@ -5,7 +5,7 @@
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="book-59">
+<meta name="app-version" content="book-60">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -51,6 +51,7 @@ h1{font-family:"IM Fell English SC",Georgia,serif;font-weight:400;font-size:32px
 
 .status{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:999px;background:#14041c;box-shadow:inset 0 2px 5px rgba(0,0,0,.5)}
 .status button{min-height:44px;border:0;border-radius:999px;background:transparent;color:#e7cfa6;font:600 17px "EB Garamond",Georgia,serif;cursor:pointer}
+.status button.sure{box-shadow:inset 0 0 0 1.5px #f6dc96;color:#f6dc96}   /* first tap: asks for a second one */
 .status button[aria-pressed=true]{background:linear-gradient(#f6dc96,#c9a24e);color:#2a1408;box-shadow:0 2px 4px rgba(0,0,0,.4),inset 0 1px 0 #fff4c8}
 .rate{display:flex;align-items:center;gap:2px;margin-top:14px}
 .rate span{font-size:16px;margin-right:4px;color:var(--mute);position:relative;top:4px;white-space:nowrap}
@@ -249,7 +250,13 @@ function render(){
     const p=document.getElementById('dText');p.textContent=String(b.description).replace(/<[^>]+>/g,'');
     requestAnimationFrame(()=>{const m=document.getElementById('more');if(p.scrollHeight>p.clientHeight+4){m.hidden=false;m.onclick=()=>{const c=p.parentNode.classList.toggle('clamp');m.textContent=c?'Read more':'Show less'}}});
   }
-  const setStatus=v=>{if(editing)draft.status=v;else if((b.status==='wishlist'?'wishlist':'owned')!==v)save(x=>{x.status=v});document.getElementById('sOwn').setAttribute('aria-pressed',v==='owned');document.getElementById('sWish').setAttribute('aria-pressed',v==='wishlist')};
+  const setStatus=v=>{const btn=document.getElementById(v==='owned'?'sOwn':'sWish'),other=document.getElementById(v==='owned'?'sWish':'sOwn');
+    // outside Edit book a move needs a second tap within 4 s (like Remove); tapping the current one calls it off
+    const off=x=>{clearTimeout(x.t);x.classList.remove('sure');x.textContent=x.id==='sOwn'?'Owned':'Wishlist'};off(other);
+    if(editing)draft.status=v;else if((b.status==='wishlist'?'wishlist':'owned')!==v){
+      if(!btn.classList.contains('sure')){btn.classList.add('sure');btn.textContent='Tap again';btn.t=setTimeout(()=>off(btn),4000);return}
+      off(btn);save(x=>{x.status=v})}
+    document.getElementById('sOwn').setAttribute('aria-pressed',v==='owned');document.getElementById('sWish').setAttribute('aria-pressed',v==='wishlist')};
   document.getElementById('sOwn').onclick=()=>setStatus('owned');
   document.getElementById('sWish').onclick=()=>setStatus('wishlist');
   page.querySelectorAll('.pk').forEach(btn=>btn.onclick=()=>{
