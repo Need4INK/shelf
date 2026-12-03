@@ -183,8 +183,10 @@
                     // No outline any more: this is the room kept around each word for its soft glow
                     wordStrokeWidthBase: 6,
                     wordShadowColor: 'rgba(8, 12, 32, 0.55)',
-                    // Soft dark mist behind each word: calms the busy covers right behind the letters
-                    wordMistAlpha: 0.5,
+                    // Dark halo that hugs the letters (not a blob), so words read on bright covers
+                    wordHaloColor: 'rgba(8, 10, 28, 0.85)',
+                    // Room kept between a word's glow and the screen edges, bar and header
+                    wordGlowPad: 12,
 
                     // Strict viewport boundary padding for words + their glow
                     safeMarginXMin: 24,
@@ -345,11 +347,23 @@
                 };
 
                 // Lowest point words may reach: just above the bottom bar (refreshed on resize and per line)
+                // and highest point: just below the title and book count
                 let wordFloorY = height;
+                let wordCeilY = 0;
                 function refreshWordFloor() {
                     const bar = document.getElementById('tabbar');
-                    const top = bar ? bar.getBoundingClientRect().top : 0;
+                    let top = height;
+                    if (bar) {
+                        // the bar itself plus its pictures (the book art rises above the bar's edge)
+                        [bar].concat(Array.prototype.slice.call(bar.querySelectorAll('img'))).forEach(function (el) {
+                            const r = el.getBoundingClientRect();
+                            if (r.height > 0 && r.top < top) top = r.top;
+                        });
+                    }
                     wordFloorY = top > height * 0.5 ? top - 4 : height;
+                    const hdr = document.getElementById('hdr');
+                    const hb = hdr ? hdr.getBoundingClientRect().bottom : 0;
+                    wordCeilY = hb > 0 && hb < height * 0.5 ? hb + 4 : 0;
                 }
 
                 function handleResize() {
@@ -442,8 +456,9 @@
 
                     const minX = Math.min(width * 0.5, safePadX + ext.halfW);
                     const maxX = Math.max(width * 0.5, width - safePadX - ext.halfW);
-                    const minY = Math.min(height * 0.5, safePadY + ext.halfH);
-                    const maxY = Math.max(height * 0.5, Math.min(height - safePadY, wordFloorY) - ext.halfH);
+                    const glow = CONFIG.wordGlowPad * phrase.scale;
+                    const minY = Math.min(height * 0.5, Math.max(safePadY, wordCeilY + glow) + ext.halfH);
+                    const maxY = Math.max(height * 0.5, Math.min(height - safePadY, wordFloorY - glow) - ext.halfH);
 
                     return {
                         x: Math.min(Math.max(candX, minX), maxX),
@@ -660,8 +675,9 @@
 
                     const rawWakeY = owner.y + phrase.wakeSignY * CONFIG.wakeOffsetYBase * scale;
                     const halfOuterH = w.height * 0.5 + strokeHalf;
-                    const minAllowedY = safePadY + halfOuterH;
-                    const maxAllowedY = Math.max(minAllowedY, Math.min(height - safePadY, wordFloorY) - halfOuterH);
+                    const glowPad = CONFIG.wordGlowPad * scale;
+                    const minAllowedY = Math.max(safePadY, wordCeilY + glowPad) + halfOuterH;
+                    const maxAllowedY = Math.max(minAllowedY, Math.min(height - safePadY, wordFloorY - glowPad) - halfOuterH);
 
                     let targetY;
                     if (wordIndex === 0) {
@@ -1387,24 +1403,15 @@
                     q.textAlign = 'center';
                     q.textBaseline = 'middle';
                     const cx = sw / 2, cy = sh / 2;
-                    // 0. soft dark mist: an oval that fades to nothing at its edges, wider than the word
-                    //    so neighbouring words melt into one hazy band
-                    q.save();
-                    q.translate(cx, cy);
-                    q.scale(w.width * 0.5 + 22 * s, phrase.fontSize * 0.95);
-                    const mist = q.createRadialGradient(0, 0, 0, 0, 0, 1);
-                    mist.addColorStop(0, 'rgba(10, 12, 30, ' + CONFIG.wordMistAlpha + ')');
-                    mist.addColorStop(0.55, 'rgba(10, 12, 30, ' + (CONFIG.wordMistAlpha * 0.6) + ')');
-                    mist.addColorStop(1, 'rgba(10, 12, 30, 0)');
-                    q.fillStyle = mist;
-                    q.beginPath();
-                    q.arc(0, 0, 1, 0, Math.PI * 2);
-                    q.fill();
-                    q.restore();
                     q.fillStyle = phrase.wordFill;
-                    // 1. soft dark shadow underneath, so the letters read on any shelf colour
+                    // 1. dark halo shaped like the letters (two soft passes), so they read on any cover
+                    q.shadowColor = CONFIG.wordHaloColor;
+                    q.shadowBlur = 9 * s;
+                    q.shadowOffsetY = 0;
+                    q.fillText(w.text, cx, cy);
+                    q.fillText(w.text, cx, cy);
                     q.shadowColor = CONFIG.wordShadowColor;
-                    q.shadowBlur = 7 * s;
+                    q.shadowBlur = 4 * s;
                     q.shadowOffsetY = 1.5 * s;
                     q.fillText(w.text, cx, cy);
                     // 2. luminous glow in the fairy's colour
