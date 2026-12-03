@@ -456,7 +456,6 @@ function sparkle(x,y,big){const a=Math.random()*6.28,v=big?60+Math.random()*120:
   parts.push({k:'s',x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-(big?10:14),life:0,max:big?.7+Math.random()*.5:.5+Math.random()*.5,r:big?4+Math.random()*5:2.6+Math.random()*3,c:Math.random()<.55?[255,222,120]:[214,160,255],tw:Math.random()*6})}
 function ghostPuff(x,y){   // a softer lilac puff where the ghost appears
   for(let i=0;i<9;i++){const a=Math.random()*6.28,v=18+Math.random()*30;parts.push({k:'p',x:x+Math.cos(a)*10,y:y+Math.sin(a)*10,vx:Math.cos(a)*v,vy:Math.sin(a)*v-10,life:0,max:.7+Math.random()*.5,r:10+Math.random()*8})}
-  for(let i=0;i<14;i++)sparkle(x,y,true);
 }
 function poof(x,y){
   for(let i=0;i<14;i++){const a=Math.random()*6.28,v=25+Math.random()*45;parts.push({k:'p',x:x+Math.cos(a)*6,y:y+Math.sin(a)*6,vx:Math.cos(a)*v,vy:Math.sin(a)*v-14,life:0,max:.9+Math.random()*.6,r:12+Math.random()*9})}
@@ -736,6 +735,9 @@ function ghostFrame(dt){
   gEl.style.opacity=op.toFixed(3);drawSheet(t);drawMouth(t);
   gEl.style.transform=`translate(${(ghost.x-105).toFixed(1)}px,${(ghost.y-203+dy).toFixed(1)}px) rotate(${wob.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
   const hb=`scale(${(1+.12*Math.max(0,Math.sin(t*9))).toFixed(3)})`;gHeart.style.transform=hb;gHeartGlow.style.transform=hb;
+  const cp=.5+.5*Math.sin(t*5);   // colour pulse: soft pink -> bright rose
+  gHeart.style.filter=`brightness(${(.85+.5*cp).toFixed(2)}) saturate(${(.8+.7*cp).toFixed(2)}) hue-rotate(${(-12*cp).toFixed(1)}deg)`;
+  gHeartGlow.style.opacity=(.4+.6*cp).toFixed(2);
 }
 
 /* ---------- real sunrise & sunset (Cluj-Napoca), SunCalc-style maths ---------- */
