@@ -736,9 +736,6 @@ function ghostFrame(dt){
   gEl.style.opacity=op.toFixed(3);drawSheet(t);drawMouth(t);
   gEl.style.transform=`translate(${(ghost.x-105).toFixed(1)}px,${(ghost.y-203+dy).toFixed(1)}px) rotate(${wob.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
   const hb=`scale(${(1+.12*Math.max(0,Math.sin(t*9))).toFixed(3)})`;gHeart.style.transform=hb;gHeartGlow.style.transform=hb;
-  const cp=.5+.5*Math.sin(t*5);   // colour pulse: soft pink -> bright rose
-  gHeart.style.filter=`brightness(${(.85+.5*cp).toFixed(2)}) saturate(${(.8+.7*cp).toFixed(2)}) hue-rotate(${(-12*cp).toFixed(1)}deg)`;
-  gHeartGlow.style.opacity=(.4+.6*cp).toFixed(2);
 }
 
 /* ---------- real sunrise & sunset (Cluj-Napoca), SunCalc-style maths ---------- */
