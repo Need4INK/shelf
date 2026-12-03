@@ -102,6 +102,9 @@
 
   const SLOW = location.hash === '#slowintro' ? 6 : 1;
 
+  // Whole intro plays 1.58x faster (7.9 s -> 5 s), every step in proportion.
+  const SPEED = 1.58;
+
   const cv = ov.querySelector('canvas');
   if (!cv) {
     ov.remove();
@@ -820,7 +823,7 @@
     if (destroyed) return;
 
     const dt = lastTs
-      ? Math.min(0.05, Math.max(0, (now - lastTs) / 1000)) / SLOW
+      ? Math.min(0.05, Math.max(0, (now - lastTs) / 1000)) * SPEED / SLOW
       : 0;
 
     lastTs = now;
