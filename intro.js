@@ -35,6 +35,57 @@
     }
   };
 
+  /* ---------- Hidden measuring mode: open index.html#introperf in a new Safari tab.
+     Records every frame and what else happened, then shows a report. Off otherwise. ---------- */
+  const ip = location.hash === '#introperf' ? (window.__ip = {
+    f: [], m: [],
+    mark(l, t) { this.m.push([t == null ? performance.now() : t, l]); }
+  }) : null;
+
+  if (ip) {
+    ip.mark('intro.js runs');
+    document.addEventListener('DOMContentLoaded', () => ip.mark('all page scripts done (DOMContentLoaded)'));
+    addEventListener('load', () => ip.mark('page load event'));
+  }
+
+  function perfReport() {
+    const f = ip.f, gaps = [];
+    for (let i = 1; i < f.length; i++) gaps.push(f[i] - f[i - 1]);
+    const med = gaps.slice().sort((a, b) => a - b)[gaps.length >> 1] || 16.7;
+    const lim = Math.max(med * 1.6, 20);
+    const s = v => (v / 1000).toFixed(2) + ' s';
+    const out = [
+      `Shelf intro perf — ${navigator.userAgent.match(/OS [\d_]+/) || ''}, ${screen.width}x${screen.height}`,
+      `frames ${f.length}, usual frame ${med.toFixed(1)} ms, slow = over ${lim.toFixed(0)} ms`,
+      `first frame at ${s(f[0] || 0)}`, '', 'SLOW FRAMES (when · how long · what happened just before):'
+    ];
+    let slow = 0;
+    for (let i = 1; i < f.length; i++) {
+      const g = f[i] - f[i - 1];
+      if (g <= lim) continue;
+      slow++;
+      const near = ip.m.filter(([t]) => t >= f[i - 1] - 60 && t <= f[i]).map(([, l]) => l);
+      out.push(`${s(f[i - 1])} · ${g.toFixed(0)} ms · ${near.join(' | ') || '—'}`);
+    }
+    if (!slow) out.push('none');
+    out.push('', 'TIMELINE:');
+    for (const [t, l] of ip.m.slice().sort((a, b) => a[0] - b[0])) out.push(`${s(t)}  ${l}`);
+    const txt = out.join('\n');
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:10px;z-index:99999;background:#000e;color:#cfc;font:11px/1.35 ui-monospace,monospace;padding:calc(env(safe-area-inset-top) + 8px) 10px 10px;overflow:auto;white-space:pre-wrap;border-radius:10px';
+    const b = (t, fn) => { const x = document.createElement('button'); x.textContent = t; x.style.cssText = 'font:14px system-ui;margin:0 8px 10px 0;padding:6px 12px'; x.onclick = fn; d.appendChild(x); };
+    b('Copy', () => navigator.clipboard && navigator.clipboard.writeText(txt).then(() => { d.firstChild.textContent = 'Copied'; }));
+    b('Close', () => d.remove());
+    d.appendChild(document.createTextNode(txt));
+    document.body.appendChild(d);
+  }
+
+  function buildTimed(it) {
+    const t = performance.now();
+    it.m = buildWordModel(it.w, it.i, it.spec);
+    if (ip) ip.mark(`built word "${it.w}" (${(performance.now() - t).toFixed(0)} ms)`, t);
+  }
+
   if (!ov) return;
 
   let seen = false;
@@ -648,7 +699,7 @@
     if (age < 0 || age > totalDur) return;
 
     if (!it.m) {
-      it.m = buildWordModel(it.w, it.i, it.spec);
+      buildTimed(it);
     }
 
     const model = it.m;
@@ -916,6 +967,10 @@
 
   function frame(now) {
     if (destroyed) return;
+    if (ip) {
+      ip.f.push(now);
+      if (!ip.r && root.classList.contains('ready')) { ip.r = 1; ip.mark('Home says ready'); }
+    }
 
     const dt = lastTs
       ? Math.min(0.05, Math.max(0, (now - lastTs) / 1000)) * SPEED / SLOW
@@ -950,6 +1005,7 @@
       if (q >= 1) {
         endPuffs = null;
         ov.remove();
+        if (ip) { ip.mark('intro gone'); setTimeout(perfReport, 400); }
         return;
       }
 
@@ -999,8 +1055,10 @@
   }
 
   // Mist pieces are ready before the first frame, not built during it.
+  const tm = performance.now();
   spr = makeSprites();
   puffs = makePuffs();
+  if (ip) ip.mark(`built mist (${(performance.now() - tm).toFixed(0)} ms)`, tm);
 
   raf = requestAnimationFrame(frame);
 
@@ -1027,6 +1085,7 @@
     }
 
     wordsOn = true;
+    if (ip) ip.mark('font + words loaded');
 
     // Build the words now, one per task, in the quiet time before the
     // first one appears, instead of on the frame it pops in. Only once
@@ -1035,7 +1094,7 @@
       const prep = i => {
         if (destroyed || i >= seq.length) return;
         const it = seq[i];
-        if (!it.m && T < it.t.start) it.m = buildWordModel(it.w, it.i, it.spec);
+        if (!it.m && T < it.t.start) buildTimed(it);
         setTimeout(() => prep(i + 1), 0);
       };
       prep(0);

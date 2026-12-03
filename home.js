@@ -56,7 +56,7 @@ document.querySelectorAll('#nook .cr-title,#nook .cr-author,#nook .la-when,#wiBo
 addEventListener('pageshow',()=>{wishId=null});   // coming back to Home: a new teaser
 document.querySelectorAll('#reading .cr-title,#reading .cr-author,#reading .la-when,#laBook').forEach(e=>{e.style.cursor='pointer';e.addEventListener('click',()=>{
   const b=newestBook();if(b&&b.id)location.href='book.html?id='+encodeURIComponent(b.id)})});
-const booksP=loadBooks();
+const booksP=loadBooks();if(window.__ip){__ip.mark('home.js runs');booksP.then(()=>__ip.mark('books loaded'),()=>{})}
 Store.onChange(loadBooks);{const ti=document.querySelector('#tabbar img');if(ti&&!ti.complete)ti.addEventListener('load',layoutCards);}layoutCards();if(document.fonts)document.fonts.ready.then(()=>{renderGenres();renderLatest();renderWish()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)backHome()});
 
@@ -70,7 +70,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)backHome()
   document.querySelectorAll('[style*="url("]').forEach(el=>add(el.getAttribute('style')));
   // all pictures download together, but are decoded one after another, so no single frame carries them all
   const imgs=[...urls].map(u=>{const i=new Image();i.src=u;return i});
-  const pics=[imgs.reduce((p,i)=>p.then(()=>(i.decode?i.decode():new Promise(r=>{if(i.complete)r();else i.onload=i.onerror=r})).catch(()=>{})),Promise.resolve())];
+  const pics=[imgs.reduce((p,i)=>p.then(()=>(i.decode?i.decode():new Promise(r=>{if(i.complete)r();else i.onload=i.onerror=r})).catch(()=>{}).then(()=>{window.__ip&&__ip.mark('picture ready: '+i.src.split('/').pop())})),Promise.resolve())];
   const fonts=document.fonts?document.fonts.ready.catch(()=>{}):null;
   const show=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.add('ready')));
   Promise.race([Promise.all([...pics,fonts,booksP.catch(()=>{})]),new Promise(r=>setTimeout(r,document.documentElement.classList.contains('intro-on')?15000:2500))]).then(show);
@@ -109,7 +109,7 @@ if(document.fonts)document.fonts.ready.then(()=>{const q=document.getElementById
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)showQuote()});
 
 /* ---------- offline + auto-update ---------- */
-const APP_VERSION='home-185';
+const APP_VERSION='home-186';
 // fetch fresh copies of the saved pictures in the background; a picture is swapped only once its new copy
 // has fully arrived, and unchanged ones are left alone (the server answers 'not changed' cheaply).
 // Resolves true if any picture actually changed.
