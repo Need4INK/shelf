@@ -75,7 +75,7 @@
     pulseAfter: 0.4,  // then, after this pause, a light starts to pulse inside it (inviting a tap)
     pulsePer: 1.8,    // one pulse of the light inside
     pulseGrow: 6,     // the light gets a little stronger over this many seconds of waiting
-    poof: 1.0,        // a tapped word bursts into a soft round cloud
+    poof: 1.4,        // a tapped word goes poof: a soft cloud that melts away
     nextAfter: 0.25,  // the next word starts forming this long after the tap
     cover: 1.0,       // the last word's poof grows into the full-screen mist
     clear: 2.1        // that mist clears over Home
@@ -89,13 +89,19 @@
   // the pulse: the word stays still and a lavender light glows up and dims inside its smoke
   // (only inside the letters, like the light in the ghost's heart: nothing glows outside them)
   const GLOW = {
-    color: '#a57dff',   // the light's colour
-    peak: 0.7,         // its strength at the top of a pulse
+    smoke: '#c8bdff',   // the letters' smoke at the top of a pulse: soft lavender, as light as the smoke
+    color: '#9883f0',   // the deeper glow along the middle of the strokes (the wand gem's violet)
+    core: 0.75,         // how strong that deeper glow is
+    peak: 0.85,         // the light's strength at the top of a pulse
     soft: 0.06          // how softly the light's edge follows the letters (in letter heights)
   };
   // the formed words drift, softly (magic, not a dance): a very slow wave runs through each word
   // (letters rise, dip and tilt a touch in turn), and the whole word floats and sways a hair. Sizes in letter heights, times in seconds.
   const MOVE = { wave: 0.012, waves: 0.5, wavePer: 6.5, tilt: 0.25, bob: 0.015, bobPer: 6.2, sway: 0.6, swayPer: 7.5 };
+  // the poof: a soft cloud that gathers where the word was and melts away, mostly in place
+  // (the original intro's cloud, calmer): its size (× the original), how far its puffs drift and
+  // swell, how slowly the word melts into it
+  const POOF = { size: 0.8, drift: 0.45, swell: 0.2, melt: 0.5 };
   // the letters: a little bigger and bolder than the original intro's, with their holes kept open
   const MEAT = { size: 1.12, bold: 0.05 };   // size × ; extra stroke width (in letter heights)
   const FUZZ = 0.9;          // how soft the smoke letters are
@@ -305,7 +311,7 @@
       x: W * 0.5 + spec.dx * W, y: H * 0.5 + spec.dy * H, rot: spec.rot * Math.PI / 180
     };
     // the formed word, letter by letter, so the letters can move on their own. For each letter:
-    // A and B = its smoke drifted one way and the other (cross-faded, it lives); L = its inner light
+    // A = its smoke (still: no drifting); L = its inner light
     // (a soft light along the middle of its strokes, drawn with a shadow only: the letter is off-canvas)
     const chars = [...text], full = sc.measureText(text).width, pad = maxR * 1.6 + m.drift;
     const cen = [];
@@ -326,12 +332,19 @@
       for (const p of L.pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
       x0 = Math.max(x0 - hpad, b0 - hpad); x1 = Math.min(x1 + hpad, b1 + hpad);
       const lw = x1 - x0, lh = m.hh + pad * 2, ox = (x0 + x1) / 2, o = { ox, cx: L.cx, w: lw, h: lh, j };
-      for (const [key, u] of [['A', 0], ['B', Math.PI]]) {
-        const c = o[key] = canvas(lw * R, lh * R), x = c.getContext('2d');
+      {
+        const c = o.A = canvas(lw * R, lh * R), x = c.getContext('2d');
         x.setTransform(R, 0, 0, R, c.width / 2 - ox * R, c.height / 2);
-        wisps(x, L.pts, 0, u, m.drift, 1);
+        wisps(x, L.pts, 0, 0, m.drift, 1);
       }
+      // the letter lit: its own smoke turned soft lavender, deepening to the gem's violet along the
+      // middle of its strokes (a blurred letter drawn with its shadow only; the letter is off-canvas).
+      // Laid over the letter, so it turns lavender instead of brighter / whiter.
       const c = o.L = canvas(lw * R, lh * R), x = c.getContext('2d'), off = c.width * 2;
+      x.drawImage(o.A, 0, 0);
+      x.globalCompositeOperation = 'source-atop';
+      x.fillStyle = GLOW.smoke; x.fillRect(0, 0, c.width, c.height);
+      x.globalAlpha = GLOW.core;
       x.shadowColor = GLOW.color; x.shadowBlur = fs * GLOW.soft * R; x.shadowOffsetX = off; x.fillStyle = '#000';
       x.setTransform(R * k, 0, 0, R * k, c.width / 2 + (L.cx - ox) * R - off, c.height / 2);
       x.font = font(dFs); x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -343,13 +356,19 @@
     // the poof: a cloud of lavender puffs around the word
     const prand = rng(7331 + i * 2111), N = 26, worldW = mw * (fs / sFs);
     const rx = clamp((worldW / fs) * 0.14, 0.18, 0.3);
-    m.pw = Math.max(worldW * 1.9, fs * 3.5); m.ph = Math.max(fs * 3.1, m.pw * 0.88);
+    m.pw = Math.max(worldW * 1.9, fs * 3.5) * POOF.size; m.ph = Math.max(fs * 3.1, m.pw * 0.88 / POOF.size) * POOF.size;
     m.nodes = [];
     for (let j = 0; j < N; j++) {
       const a = (j / N) * 6.283 + (prand() - 0.5) * 0.45, d = Math.pow(prand(), 0.58);
       m.nodes.push({ nx: Math.cos(a) * d * rx, ny: Math.sin(a) * d * 0.17,
         vx: Math.cos(a) * (0.1 + prand() * 0.12), vy: Math.sin(a) * (0.09 + prand() * 0.11) - (0.03 + prand() * 0.035),
         r: 0.26 + prand() * 0.12, ph: prand() * 6.283, a: 0.42 + prand() * 0.24, s: mistSpr[j % 4] });
+    }
+    for (let j = 0; j < 6; j++) {       // a fuller middle, so it is a puff, not a ring
+      const a = prand() * 6.283, d = prand() * 0.35;
+      m.nodes.push({ nx: Math.cos(a) * d * rx, ny: Math.sin(a) * d * 0.17,
+        vx: Math.cos(a) * 0.04, vy: -0.03 - prand() * 0.02,
+        r: 0.24 + prand() * 0.1, ph: prand() * 6.283, a: 0.38 + prand() * 0.2, s: mistSpr[j % 4] });
     }
     m.buf = canvas(280, 280); m.bx = m.buf.getContext('2d');   // the poof is drawn here, then placed
     m.reach = Math.max(m.hw / 2 + pad, ...m.letters.map(o => Math.hypot(Math.abs(o.ox) + o.w / 2, o.h / 2))) * GROWN + fs * (MOVE.wave + MOVE.bob) * 2 + fs * 0.2;
@@ -399,7 +418,7 @@
     wx.rotate(m.rot);
 
     // the word: still; it fades as its poof takes over
-    const a = w.tap == null ? 1 : 1 - (w.last ? sm(0.02, 0.3, p) : sm(0, 0.25, p));
+    const a = w.tap == null ? 1 : 1 - (w.last ? sm(0.02, 0.3, p) : sm(0.05, POOF.melt, p));
     if (a > 0.002) {
       if (age < CFG.form) {
         // gathering out of scattered smoke (drawn live, only for these few frames)
@@ -424,16 +443,12 @@
         const kx = T2 * MOVE.waves / m.span, amp = MOVE.wave * f * ws;
         for (const o of m.letters) {
           const ph = kx * (o.cx - m.left) - t * T2 / MOVE.wavePer;
-          const mix = (1 - Math.cos(t * 1.6 + o.j * 0.9)) / 2;      // each letter's smoke drifts at its own pace
           wx.save();
           wx.translate(o.ox, amp * Math.sin(ph));
           wx.rotate(Math.atan(amp * kx * Math.cos(ph)) * MOVE.tilt);
-          wx.globalAlpha = a * (1 - mix); wx.drawImage(o.A, -o.w / 2, -o.h / 2, o.w, o.h);
-          wx.globalAlpha = a * mix; wx.drawImage(o.B, -o.w / 2, -o.h / 2, o.w, o.h);
+          wx.globalAlpha = a; wx.drawImage(o.A, -o.w / 2, -o.h / 2, o.w, o.h);
           if (glow > 0.004) {
-            wx.globalCompositeOperation = 'lighter';
             wx.globalAlpha = glow; wx.drawImage(o.L, -o.w / 2, -o.h / 2, o.w, o.h);
-            wx.globalCompositeOperation = 'source-over';
           }
           wx.restore();
         }
@@ -444,16 +459,16 @@
 
     // the poof: the original intro's soft round cloud (puffs in a small picture, given a soft edge
     // and the lavender, then placed); the last one swells and melts into the closing mist
-    const ca = sm(0, 0.2, p) * (w.last ? 1 - sm(0.3, 0.75, cover) : 1 - sm(0.32, 1, p));
+    const ca = sm(0, 0.3, p) * (w.last ? 1 - sm(0.3, 0.75, cover) : 1 - sm(0.4, 1, p));
     if (ca > 0.002) {
-      const b = m.bx, swell = 1 + 0.45 * sm(0, 1, p);
+      const b = m.bx, swell = 1 + POOF.swell * sm(0, 1, p), dp = p * POOF.drift;
       b.setTransform(1, 0, 0, 1, 0, 0);
       b.globalCompositeOperation = 'source-over';
       b.clearRect(0, 0, 280, 280);
       for (const q of m.nodes) {
-        const x = 140 + (q.nx + q.vx * p + Math.sin(p * 3.4 + q.ph) * 0.032 * p) * 280;
-        const y = 140 + (q.ny + q.vy * p + Math.cos(p * 3 + q.ph) * 0.032 * p) * 280;
-        const rad = q.r * swell * 140, c = Math.cos(q.ph + p), n = Math.sin(q.ph + p);
+        const x = 140 + (q.nx + q.vx * dp + Math.sin(p * 3.4 + q.ph) * 0.032 * dp) * 280;
+        const y = 140 + (q.ny + q.vy * dp + Math.cos(p * 3 + q.ph) * 0.032 * dp) * 280;
+        const rad = q.r * swell * 140, c = Math.cos(q.ph + dp), n = Math.sin(q.ph + dp);
         b.setTransform(c, n, -n, c, x, y);
         b.globalAlpha = q.a;
         b.drawImage(q.s, -rad, -rad, rad * 2, rad * 2);
