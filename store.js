@@ -273,14 +273,25 @@ const Store = (() => {
       if (have && (have.edited || 0) < when && !taken.has(id)) { del.push(id); n.removed++; }
       if (!have && !taken.has(id)) myGone[id] = Math.max(myGone[id] || 0, when);
     }
+    // backup's copy has no usable cover but the phone's has one: keep the phone's cover (only if its picture is really saved; checked below)
+    const keepPic = new Map();
+    put_.forEach(b => { const have = mine.get(b.id); if (have && hasPic(have.cover) && !(hasPic(b.cover) && covers.has(b.id))) keepPic.set(b.id, have); });
     put_.forEach(fix);
     // books kept from the phone that have no cover saved yet: fill it from the backup (only if it is the same cover)
     const fill = list.filter(b => !taken.has(b.id) && covers.has(b.id) && mine.has(b.id) && hasPic(mine.get(b.id).cover) && mine.get(b.id).cover === b.cover);
     await tx(db, ['books', 'covers', 'list', 'thumbs'], 'readwrite', t => {
       const bs = t.objectStore('books'), cs = t.objectStore('covers'), ls = t.objectStore('list'), th = t.objectStore('thumbs');
-      put_.forEach(b => { bs.put(b); ls.put(light(b)); th.delete(b.id); if (b.cover) cs.put(covers.get(b.id), b.id); });
+      const save = b => { bs.put(b); ls.put(light(b)); th.delete(b.id); };
+      put_.forEach(b => { if (keepPic.has(b.id)) return; save(b); if (b.cover) cs.put(covers.get(b.id), b.id); });
       del.forEach(id => { bs.delete(id); ls.delete(id); cs.delete(id); th.delete(id); });
-      return Promise.all(fill.map(b => req(cs.count(b.id)).then(c => { if (!c) cs.put(covers.get(b.id), b.id); })));
+      return Promise.all([
+        ...[...keepPic].map(([id, have]) => req(cs.count(id)).then(c => {
+          const b = put_.find(x => x.id === id);
+          if (c) { b.cover = have.cover; if (have.color) b.color = have.color; else delete b.color; }
+          save(b);
+        })),
+        ...fill.map(b => req(cs.count(b.id)).then(c => { if (!c) cs.put(covers.get(b.id), b.id); }))
+      ]);
     });
     del.forEach(id => { myGone[id] = +theirGone[id]; forget(id); }); put_.forEach(b => forget(b.id)); fill.forEach(b => forget(b.id));
     setGone(myGone); changed();
