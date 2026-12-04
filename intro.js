@@ -452,7 +452,18 @@
      In the Home Screen app that strip shows the page's own colour, not the intro, so (as the original
      did) it follows the mist: mist lavender ↔ dark, or ↔ the sky's colour at the end. Written only when
      it changes, at most 20 times a second. */
-  const MIST_TOP = [208, 198, 230], DARK = [14, 4, 22];   // the mist's shade at the top (measured on his recording)
+  const MIST_TOP = [216, 207, 235], DARK = [14, 4, 22];   // the mist's shade at the top (measured on his recording)
+  // how much mist there is just under the strip, measured frame by frame on his recordings (home-235/236):
+  // while the closing mist covers (by c) and while it clears over Home (by q); read between the points
+  const COVER_CURVE = [[0, 0], [0.08, 0.06], [0.13, 0.19], [0.18, 0.33], [0.25, 0.52], [0.3, 0.62], [0.4, 0.74], [0.53, 0.89], [0.78, 1], [1, 1]];
+  const CLEAR_CURVE = [[0, 1], [0.3, 0.92], [0.4, 0.85], [0.45, 0.75], [0.5, 0.58], [0.55, 0.35], [0.6, 0.12], [0.7, 0], [1, 0]];
+  function curve(pts, v) {
+    for (let i = 1; i < pts.length; i++) if (v <= pts[i][0]) {
+      const [a, fa] = pts[i - 1], [b, fb] = pts[i];
+      return fa + (fb - fa) * (v - a) / (b - a);
+    }
+    return pts[pts.length - 1][1];
+  }
   let bgCol = '', bgAt = -1e9;
   function stripColour(f, to) {          // f 1 = mist, 0 = `to`
     const now = performance.now();
@@ -524,7 +535,7 @@
           }
           const c = clamp((T - coverAt) / CFG.cover, 0, 1);
           mistCover(c, endPuffs);
-          stripColour(sm(0.15, 0.85, c), DARK);
+          stripColour(curve(COVER_CURVE, c), DARK);
           if (c >= 1) {
             // the screen is all mist: show Home under it now, so its first drawing is never seen
             phase = 'hold';
@@ -548,7 +559,7 @@
       // Home is showing now, and each change of the page colour makes the phone repaint it: so the strip
       // follows the mist in 8 small steps instead of ~40 (home-233 #introperf: 13 late frames with ~40;
       // 5 steps were visible jumps and stopped short of Home's colour). Rounded, so the last step lands on it.
-      stripColour(Math.round((1 - sm(0.15, 0.7, q)) * 8) / 8, sky || (sky = skyTop()));
+      stripColour(Math.round(curve(CLEAR_CURVE, q) * 8) / 8, sky || (sky = skyTop()));
     }
     raf = requestAnimationFrame(frame);
   }
