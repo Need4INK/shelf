@@ -10,21 +10,20 @@
          * 2. FAIRY DESIGN & VISUALS:
          *    - Blue (#38bdf8) & Yellow (#fde047) glowing watercolor orbs with fuzzy
          *      stippled perimeters, translucent veined insectoid upper & lower wings,
-         *      concentric swirl arcs, and falling fairy dust droplets over a nocturnal
-         *      twilight forest gradient with drifting forest motes.
+         *      concentric swirl arcs and falling fairy dust, on a see-through layer
+         *      over the Library's shelves.
          *
          * 3. AUTONOMOUS FLIGHT & TAP-TO-PUFF CASCADE:
          *    - Fairies wander along multi-harmonic Lissajous waves with spring-damped
          *      velocity and mutual repulsion; never follow cursor movements or taps.
          *    - Tapping either fairy spawns a soft diffused radial puff cloud, puffs away
-         *      its active words, triggers the second fairy's puff 0.45s later, and
-         *      respawns both smoothly after 2.4s.
+         *      its active words and triggers the second fairy's puff 0.45s later; they
+         *      come back later, peeking out of a book on the shelves (after 10–15s).
          *
          * 4. NATURAL SPEECH & STRICT ON-SCREEN BOUNDARY PROTECTION:
-         *    - Every 3.0–5.0s, Blue speaks "we need more" (0.0s, 0.33s, 0.67s) followed
-         *      at 1.0s by Yellow speaking "more more more" (1.0s, 1.33s, 1.67s) along
-         *      varied left-to-right trajectories ("arc", "diag-up", "diag-down").
-         *    - Pre-plans remaining phrase width so all 3 words fit comfortably inside
+         *    - Every 3.0–5.0s, Blue says a line from FAIRY_DIALOGUE and Yellow answers,
+         *      word by word, along a gentle arc (so each line reads as one).
+         *    - Pre-plans remaining phrase width so the words fit comfortably inside
          *      safe horizontal/vertical margins, and clamps every word's rotated
          *      bounding box (including its glow) every single frame
          *      across spawn, mist drift, and puff-away expansion.
@@ -174,7 +173,6 @@
                     wordPuffFadeSec: 1.1,
 
                     secondFairyPuffDelayMs: 450,
-                    respawnDelayMs: 2400,
 
                     minFairySeparationBase: 135,
                     fairyHitRadiusBase: 62,
@@ -333,7 +331,6 @@
                 let moteBoxesValid = false; // F6: last frame was idle, mote boxes are current
                 let loopRunning = false;    // F6: rAF loop is scheduled
                 let delayedPuffTimerId = null;
-                let respawnTimerId = null;
 
                 const dialogueState = {
                     // Yellow flies over to Blue's line to answer it (see yellowApproachTarget)
@@ -342,8 +339,7 @@
                     waitingSinceSec: null,
                     pendingYellowAtSec: null,
                     pendingHoldUntilSec: null,
-                    yellowTriggered: false,
-                    lastTrajectoryStyle: null
+                    yellowTriggered: false
                 };
 
                 // Lowest point words may reach: just above the bottom bar (refreshed on resize and per line)
@@ -481,33 +477,8 @@
                 }
 
                 // --------------------------------------------------------------------
-                // 5. NATURAL FLIGHT-INTEGRATED SPEECH (ARC & DIAGONAL TRAJECTORIES)
+                // 5. NATURAL FLIGHT-INTEGRATED SPEECH (WORDS ALONG A GENTLE ARC)
                 // --------------------------------------------------------------------
-                function selectSpeechTrajectoryStyle(fairy) {
-                    const topSafeZone = Math.max(150, height * 0.28);
-                    const bottomSafeZone = height - Math.max(150, height * 0.28);
-                    let candidates = ['arc', 'diag-up', 'diag-down'];
-
-                    if (fairy.y < topSafeZone) {
-                        candidates = candidates.filter(function (s) { return s !== 'diag-up'; });
-                    } else if (fairy.y > bottomSafeZone) {
-                        candidates = candidates.filter(function (s) { return s !== 'diag-down'; });
-                    }
-
-                    if (dialogueState.lastTrajectoryStyle && candidates.length > 1) {
-                        const nonRepeating = candidates.filter(function (s) {
-                            return s !== dialogueState.lastTrajectoryStyle;
-                        });
-                        if (nonRepeating.length > 0) {
-                            candidates = nonRepeating;
-                        }
-                    }
-
-                    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-                    dialogueState.lastTrajectoryStyle = chosen;
-                    return chosen;
-                }
-
                 function beginNaturalSpeechSession(fairy, startTimeSec, holdUntilSec, lineWordList, speakDurSec, forceArc) {
                     const words = lineWordList && lineWordList.length ? lineWordList : fairy.theme.words;
                     const speakDur = speakDurSec || CONFIG.phraseSpeakDurationSec;
@@ -515,7 +486,6 @@
                     let fontSize = Math.round(CONFIG.baseFontSizePx * scale);
                     const strokeWidth = Math.max(4.0, CONFIG.wordStrokeWidthBase * scale);
                     const baseGap = Math.round(16 * scale);
-                    // Longer lines stay on the gentle arc so they read as one line
                     // Every line uses the gentle arc so it always reads as one line (the diagonals split short lines apart)
                     const trajectoryStyle = 'arc';
                     refreshWordFloor();

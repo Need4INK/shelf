@@ -6,7 +6,7 @@
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="book-69">
+<meta name="app-version" content="book-70">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -169,9 +169,9 @@ body::before{content:"";float:left;width:1px;margin-right:-1px;height:calc(100% 
 {
 let ALL=[],editing=false;
 // edit mode works on a copy: nothing is stored until Save (Cancel throws it away)
-let draft=null,newCover=null,newColor,newCoverURL=null,seek=0,seeking=false;   // newCover: picture kept aside until Save; seek: Find cover run (a newer photo wins)
+let draft=null,newCover=null,newColor,newCoverURL=null,seeking=false;   // newCover: picture kept aside until Save
 // Owned/Wishlist, pumpkins and the cover change straight away on the page; in Edit book they go into the copy
-const endEdit=()=>{editing=false;draft=null;newCover=null;newColor=undefined;seek++;seeking=false;if(newCoverURL)URL.revokeObjectURL(newCoverURL);newCoverURL=null};
+const endEdit=()=>{editing=false;draft=null;newCover=null;newColor=undefined;seeking=false;if(newCoverURL)URL.revokeObjectURL(newCoverURL);newCoverURL=null};
 const load=()=>ALL;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const page=document.getElementById('page');
@@ -270,7 +270,7 @@ function render(){
   });
   // edit mode: Edit book → work on a copy; Save stores it (and the new cover), Cancel drops it
   const ed=document.getElementById('ed');
-  if(!editing)ed.onclick=()=>{seek++;seeking=false;draft=JSON.parse(JSON.stringify(real));editing=true;render();document.body.scrollTo({top:0,behavior:'smooth'})};
+  if(!editing)ed.onclick=()=>{seeking=false;draft=JSON.parse(JSON.stringify(real));editing=true;render();document.body.scrollTo({top:0,behavior:'smooth'})};
   if(editing){
   ed.onclick=async()=>{
     ed.disabled=true;const nb=draft;
@@ -307,7 +307,7 @@ function render(){
     const cur=editing&&newCover?{blob:newCover}:Store.hasPic(real.cover)?Store.getCoverBlob(id).then(bl=>bl&&{blob:bl},()=>null):null;
     // Find cover online runs inside the menu: if nothing is found she can still fix the picture or take a photo
     const ed0=editing,r=await CoverPhoto.change(cur,src.title,{find:()=>Store.findCover(editing?draft:b)});if(!r||editing!==ed0)return;
-    seek++;seeking=false;if(r instanceof Blob)useCover(r,undefined);else useCover(r.blob,r.color);
+    seeking=false;if(r instanceof Blob)useCover(r,undefined);else useCover(r.blob,r.color);
   };
   // remove: first tap asks, second tap removes; the shelf then offers Undo for a few seconds
   const rm=document.getElementById('rm');

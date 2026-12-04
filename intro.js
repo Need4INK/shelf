@@ -1,4 +1,4 @@
-/* Shelf launch intro: "Moonlit Mist & Smoke-Word Intro", the original animation (intro-old.js, unused)
+/* Shelf launch intro: "Moonlit Mist & Smoke-Word Intro", the original animation (git history before home-220)
    rebuilt on a lighter engine (Dec 2026): same look, timings and feel, smoother on the phone.
    The lavender mist (same as the launch image) clears. Each word waits for a tap anywhere (a faint
    ripple shows where, in the lower third; early taps count), then gathers out of smoke, trembles a

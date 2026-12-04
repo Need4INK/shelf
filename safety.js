@@ -112,7 +112,6 @@ const Safety = (() => {
   }
 
   /* the .zip backup: manifest.json + backup.json (same as format 2) + covers/<id>.jpg */
-  const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   /* rolling names shelf_backup_1/2/3.zip: saving over the oldest keeps 3 in Files (the date is inside the file);
      the slot moves on only when a backup really went through the Share sheet */
   const nextSlot = () => (+ls('backup.slot') || 0) % 3 + 1;

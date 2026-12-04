@@ -51,7 +51,7 @@ function fit(){
 addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));const refit=()=>{if(!fit())layoutCards()};   // same size: only the cards are re-checked (cheap, no canvas touched)
 addEventListener('pageshow',()=>{refit();setTimeout(refit,400)});
 if(window.visualViewport)visualViewport.addEventListener('resize',fit);
-fit();document.documentElement.classList.add('laid');setTimeout(refit,500);setTimeout(refit,1500);   // 'laid': sizes are set, safe to show when coming back   // iOS can settle the screen size a moment after launch
+fit();setTimeout(refit,500);setTimeout(refit,1500);   // iOS can settle the screen size a moment after launch
 
 /* ---------- helpers ---------- */
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -90,7 +90,7 @@ const STQ=32,STARB=[],STARC=[];for(let i=0;i<=2*STQ+1;i++){STARB.push([]);const 
 const clouds=[];for(let i=0;i<6;i++){const c={x:rnd()*1100-120,y:40+rnd()*140,v:3+rnd()*5,p:[]};const n=4+(rnd()*4|0);for(let j=0;j<n;j++)c.p.push([j*22-n*11+rnd()*10,rnd()*12-6,18+rnd()*20]);clouds.push(c)}
 /* ---------- weather (forecast from weather.js; drawn here on the same sky canvas, same loop) ---------- */
 // wxV = what is shown now: [cloud cover, gloom, rain, snow, fog, storm] 0..1, eased toward the forecast (wxT)
-const wxV=[.3,0,0,0,0,0],wxT=[.3,0,0,0,0,0],wxPW=[0,1,2,3,4,5,6].map(()=>[0,0,0]),wxFogC=[0,0,0],wxCloudC=[0,0,0];
+const wxV=[.3,0,0,0,0,0],wxT=[.3,0,0,0,0,0],wxPW=[0,1,2,3,4,5,6].map(()=>[0,0,0]),wxFogC=[0,0,0];
 const wxReduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 // more clouds for grey days: the six above stay as they are; these only fade in as the cover grows
 seed=57;for(let i=0;i<10;i++){const c={x:rnd()*1100-120,y:15+rnd()*170,v:2.5+rnd()*4,p:[]};const n=5+(rnd()*4|0);for(let j=0;j<n;j++)c.p.push([j*26-n*13+rnd()*12,rnd()*14-7,24+rnd()*22]);clouds.push(c)}
@@ -464,7 +464,7 @@ const wGlowR=wGlows.map(c=>+c.getAttribute('r'));
 const PIV=[640,441];                       // grip, near the handle
 const C4=Math.cos(4*Math.PI/180),S4=Math.sin(4*Math.PI/180);
 const TIP0=[680-226*C4,441-226*S4];        // crystal in stage coords at rest
-let wand=null,parts=[],wandCycle=false,cycleLeft=0,lastNight=0,lastAlt=1,ghost=null,boo=null;
+let wand=null,parts=[],wandCycle=false,cycleLeft=0,lastAlt=1,ghost=null,boo=null;
 const gEl=document.getElementById('ghost'),gHeart=document.getElementById('gHeart'),gHeartGlow=document.getElementById('gHeartGlow');
 const easeOut=u=>1-(1-u)**3,easeInOut=u=>u<.5?4*u*u*u:1-(-2*u+2)**3/2;
 const easeBack=u=>{const c=2.2;return 1+(c+1)*(u-1)**3+c*(u-1)**2};
@@ -670,7 +670,7 @@ function drawMouth(t){
 }
 /* ---------- the big pumpkin in the witch hat ---------- */
 const bpC=document.getElementById('bpC'),bp=bpC.getContext('2d'),faceGlow=document.getElementById('faceGlow');
-const EYE=[[197.5,163.5],[270,166.5]],CHEEK=[[180,177],[281,183]],HPIV=[190,150],BUCKLE=[218,80];
+const EYE=[[197.5,163.5],[270,166.5]],CHEEK=[[180,177],[281,183]],BUCKLE=[218,80];
 let bk={hop:-1,startle:-1,blush:9,wink:-1,winkEye:0,nextWink:5+Math.random()*6,glint:-1,nextGlint:3,eyeO:0,look:[0,0]};
 let wandTip=null,bpDrawn=true;
 function bpFrame(dt,t){
@@ -830,7 +830,7 @@ function draw(){
   wandFrame(dt);
   const vh=toScene(h);
   const alt=Math.sin(2*Math.PI*(vh-6.5)/24); // sun altitude, -1..1
-  const day=ss(-.05,.15,alt),night=1-ss(-.2,.02,alt),warm=1-ss(.08,.45,Math.abs(alt));lastNight=night;lastAlt=alt;
+  const day=ss(-.05,.15,alt),night=1-ss(-.2,.02,alt),warm=1-ss(.08,.45,Math.abs(alt));lastAlt=alt;
   // weather: the forecast at the scene's moment, eased so changes are never sudden
   if(typeof Weather!=='undefined'){if(wxDemo===-2)Weather.at(simMs,wxT);else Weather.sample(wxDemo>=0?wxDemo:Math.floor(t/8)%7,wxT)}
   {const e=Math.min(1,dt/1.2);for(let k=0;k<6;k++)wxV[k]+=(wxT[k]-wxV[k])*e}
@@ -900,7 +900,7 @@ function draw(){
   // front weather: mist and fog on one canvas, rain and snow on another; each drawn while there is any, wiped once when it ends
   const mNeed=wxV[4]>.01;
   if(fitBand(frontB)||mNeed||frontB.on){const fc=frontB.ctx;wipe(frontB);frontB.on=mNeed;
-    if(mNeed){g=fc.createLinearGradient(0,60,0,290);g.addColorStop(0,rgb(wxFogC,.1*wxV[4]));g.addColorStop(1,rgb(wxFogC,.5*wxV[4]));fc.fillStyle=g;fc.fillRect(0,60,W,H-60);   // mist in front of the castle too
+    if(mNeed){const g=fc.createLinearGradient(0,60,0,290);g.addColorStop(0,rgb(wxFogC,.1*wxV[4]));g.addColorStop(1,rgb(wxFogC,.5*wxV[4]));fc.fillStyle=g;fc.fillRect(0,60,W,H-60);   // mist in front of the castle too
       wxFogBanks(fc,false,t,dt)}}
   const rNeed=Math.round(wxDrops.length*wxV[2])>0||Math.round(wxFlakes.length*wxV[3])>0;
   if(fitBand(fallB)||rNeed||fallB.on){wipe(fallB);fallB.on=rNeed;if(rNeed)wxFall(fallB.ctx,dt,night)}

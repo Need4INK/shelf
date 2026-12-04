@@ -29,7 +29,7 @@
   /* the tap: six steam letters n,o,i,d,o,i are born from the pages and move exactly like all the others (nothing steers
      them). Their start points, speeds and tilts are worked out backwards, so their ordinary paths happen to cross
      the line "noi doi" at the same moment, upright and moving up together; then they slowly part and fade. */
-  const WORDS=['noi doi','forever'],LAM=-Math.log(.992)*60,SZ=15/B,VM=-20;let Wd=[],wMeet=-1e9;   // wMeet: when the latest word lines up
+  const WORDS=['noi doi','forever'],LAM=-Math.log(.992)*60,SZ=15/B;let Wd=[],wMeet=-1e9;   // wMeet: when the latest word lines up
   // steam motion in closed form (same as move(): drag on vx, rise speeding up, side sway, steady spin)
   const sway=(t,sw)=>-4/1.3*(Math.cos(t*1.3+sw)-Math.cos(sw));
   function say(){const T0=performance.now();if(T0<wMeet+500)return;   // a new word only once the last one has lined up
