@@ -72,7 +72,7 @@
     firstWord: 1.5,   // word 1 may start here (after its tap)
     gap: 1.0,         // each next word may start this long after the previous one (after its tap)
     grow: 0.3,        // a word gathers out of scattered smoke
-    hold: 0.35,       // stays (trembling) a moment (original 0.1; his wish: ~0.9 s on screen as a word)
+    hold: 0.35,       // stays a moment, swelling (original 0.1, trembling; his wish: ~0.9 s on screen as a word)
     fade: 1.0,        // then goes poof
     last: { gap: 0.9, grow: 0.3, hold: 0.45 },   // the last word: readable a moment longer; its poof
                                                  // unfolds over the whole cover
@@ -85,6 +85,7 @@
     { dx: 0.064, dy: 0.012, rot: 10.2, scale: 1 },
     { dx: 0.030, dy: -0.091, rot: -9.4, scale: 2 }      // the last word
   ];
+  const INFLATE = 0.08;      // how much a word swells before it pops (0.08 = 8%)
   const SIZE = 1.44;         // the words' size (the original's × this)
   const FUZZ = 0.9;          // how soft the smoke letters are
   const FONT = '"IM Fell English", "Palatino Linotype", Georgia, serif';
@@ -322,7 +323,7 @@
       if (w.done || w.start == null || T < w.start) continue;
       if (!w.m) buildWord(w);
       if (drawWord(w)) {
-        const m = w.m, r = Math.max(m.reach, Math.hypot(m.pw, m.ph) / 2 * (w.last ? 1.8 : 1) + 2);
+        const m = w.m, r = Math.max(m.reach, Math.hypot(m.pw, m.ph) / 2 * (w.last ? 1.8 : 1) * (1 + INFLATE) + 2);
         wipe.push([m.x - r, m.y - r, r * 2, r * 2]);
       } else w.done = true;
     }
@@ -336,19 +337,18 @@
     const cover = w.last && puffAge > 0 ? clamp(puffAge / CFG.cover, 0, 1) : 0;
     if (w.last ? cover >= 1 : p >= 1) return false;
 
-    const conv = 1 - sm(0, 0.18, age), scale = 0.82 + 0.32 * sm(0, Math.max(0.05, g), age);
-    const inHold = age >= g && age < g + hold, held = clamp(age - g, 0, hold);
-    const tremor = inHold ? 1 : puffAge > 0 ? Math.max(0, 1 - p * 4.5) : 0.2 * sm(g * 0.4, g, age);
-    const tx = Math.sin(T * 28 + w.i) * 1.1 * tremor, ty = Math.cos(T * 23 + w.i) * 0.9 * tremor;
+    // while it holds, the word swells a little, faster towards the end (pressure building), then pops
+    const held = clamp(age - g, 0, hold), x = clamp(held / w.swell, 0, 1), inflate = x * x;
+    const conv = 1 - sm(0, 0.18, age), scale = (0.82 + 0.32 * sm(0, Math.max(0.05, g), age)) * (1 + INFLATE * inflate);
     const wa = sm(0, 0.15, age) * (1 - (w.last ? sm(0.02, 0.3, p) : sm(0, 0.25, p)));
 
-    wx.setTransform(R, 0, 0, R, (m.x + tx) * R, (m.y + ty) * R);
+    wx.setTransform(R, 0, 0, R, m.x * R, m.y * R);
     wx.rotate(m.rot);
     if (wa > 0.002) {
       wx.scale(scale, scale);
-      wx.globalAlpha = wa * (inHold ? 0.94 + 0.08 * Math.sin(T * 14 + w.i) : 0.84);
+      wx.globalAlpha = wa * (0.84 + 0.12 * inflate);                // its glow brightens a touch as it swells
       wx.drawImage(m.halo, -m.hw / 2, -m.hh / 2, m.hw, m.hh);
-      const sc = m.scatter * conv, dr = m.drift, rise = held * m.fs * 0.013, grow = 1 + conv * 0.55;
+      const sc = m.scatter * conv, dr = m.drift, rise = held * m.fs * 0.013, grow = (1 + conv * 0.55) * (1 + 0.1 * inflate);
       for (const q of m.pts) {
         const r = q.r * grow;
         wx.globalAlpha = clamp(wa * q.a, 0, 1);
@@ -381,7 +381,7 @@
       b.globalCompositeOperation = 'destination-in'; b.drawImage(poofMask, 0, 0);
       b.globalCompositeOperation = 'source-atop'; b.drawImage(poofTint, 0, 0);
       b.globalCompositeOperation = 'source-over';
-      const fill = w.last ? 1 + 0.8 * sm(0, 0.75, cover) : 1;
+      const fill = (w.last ? 1 + 0.8 * sm(0, 0.75, cover) : 1) * (1 + INFLATE);   // from the swollen word
       wx.globalAlpha = ca;
       wx.drawImage(m.buf, -m.pw * fill / 2, -m.ph * fill / 2, m.pw * fill, m.ph * fill);
     }
@@ -581,7 +581,8 @@
     seq = words.map((text, i) => {
       const last = i === n - 1 && n > 1;
       return { text, i, last, spec: last ? LAYOUT[2] : LAYOUT[i % 2], base: 0, start: null, m: null, done: false,
-        grow: last ? CFG.last.grow : CFG.grow, hold: last ? CFG.last.hold : CFG.hold };
+        grow: last ? CFG.last.grow : CFG.grow, hold: last ? CFG.last.hold : CFG.hold,
+        swell: last ? CFG.last.hold : CFG.hold };   // how long it takes to swell (the last word may hold longer)
     });
     // build each word in the quiet time before it shows, one per task
     const prep = i => { if (i < seq.length && phase === 'words') { if (!seq[i].m) buildWord(seq[i]); setTimeout(() => prep(i + 1), 0); } };
