@@ -13,9 +13,9 @@ const ASSET = /\.(png|jpe?g|webp|gif|svg|woff2?)$/i;
 const FILES = [
   './', 'index.html', 'library.html', 'search.html', 'add.html', 'book.html', 'backup.html', 'frame.html',
   'book-frame.css', 'home.css',
-  'bookmagic.js', 'book-frame.js', 'cover-photo.js', 'fairies.js', 'home.js', 'homefx.js', 'intro.js',
+  'bookmagic.js', 'book-frame.js', 'cover-photo.js', 'fairies.js', 'home.js', 'homefx.js',
   'nudge.js', 'safety.js', 'scene.js', 'store.js', 'undo.js', 'weather.js', 'zip.js',
-  'intro.txt', 'quotes.json',
+  'quotes.json',
   ...['EBGaramond-400', 'EBGaramond-400i', 'EBGaramond-500', 'EBGaramond-600', 'EBGaramond-700',
       'IMFellEnglish', 'IMFellEnglishItalic', 'IMFellEnglishSC', 'Mali-600'].map(f => 'fonts/' + f + '.woff2'),
   ...['bar_bg.webp', 'bar_book.webp', 'book.png', 'book_ds.png', 'book_gold.png', 'book_shade.png', 'canopy.webp',
