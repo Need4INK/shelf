@@ -73,8 +73,13 @@
       for(const q of sv.P){const p={...q,x:q.x+bx+bw/2,y:q.y+H};let g=gone,ok=true;while(g>0&&ok){const d=Math.min(.05,g);ok=move(p,d);g-=d}if(ok)P.push(p)}
       acc=sv.acc||0}}catch(e){}
   addEventListener('pagehide',()=>{try{sessionStorage.setItem('bookmagic',JSON.stringify({t:Date.now(),boost,acc,P:P.map(p=>({...p,x:p.x-bx-bw/2,y:p.y-H}))}))}catch(e){}});
+  // drawn 30 times a second while calm (they drift slowly); every frame after a tap, while the burst and the word play.
+  // Movement uses the real time passed. #sky60 in the address keeps every frame, to compare.
+  const FULL=/sky60/.test(location.hash);let wait=0;
   function frame(now){if(!run)return;
-    const dt=Math.min(.05,(now-last)/1000);last=now;boost*=Math.exp(-dt*.9);acc+=dt*6*(1+boost*4);while(acc>1){acc--;spawn()}
+    wait+=Math.min(.05,(now-last)/1000);last=now;
+    if(!FULL&&boost<.2&&!Wd.length&&wait<.029){requestAnimationFrame(frame);return}
+    const dt=Math.min(.1,wait);wait=0;boost*=Math.exp(-dt*.9);acc+=dt*6*(1+boost*4);while(acc>1){acc--;spawn()}
     c.clearRect(P0-2,Q0-2,P1-P0+4,Q1-Q0+4);X0=Y0=1e9;X1=Y1=-1e9;c.globalCompositeOperation='lighter';
     // soft warm light over the open pages, breathing slowly
     const gx=bx+bw*.5,gy=H-bh*.55,gr=bh*(1.25+.1*Math.sin(Date.now()/900)+.35*boost);

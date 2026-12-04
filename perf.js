@@ -3,7 +3,7 @@
      index.html#perf            Home as it is now, 30 s
      index.html#perf-night      Home at 23:00 (candle and pumpkin lit)       also: -day (13:00), -dusk (19:00)
      index.html#perf-night-storm-60   any weather name (clear partly overcast rain snow fog storm), any seconds
-     index.html#perf-night-sky60      the sky redrawn every frame (as before step 4), to compare
+     index.html#perf-night-sky60      the sky and the book letters at every frame (as before step 4), to compare
      library.html#perf
    It waits for the intro to finish, settles 3 s, records, then shows a report: Copy it and paste it into chat.
    It counts frames, the time each animation loop takes, and which canvases are redrawn. The counting itself
