@@ -301,7 +301,10 @@
     }
 
     mistLayer(p);
-    ov.classList.remove('mist');
+    // Keep the matching CSS mist underneath until the canvas is really on
+    // screen (a few smooth frames): at launch iOS can take a few hundred ms
+    // to show it, and the plain page colour flashed through meanwhile.
+    if (smooth >= 3 || T > 0.5) ov.classList.remove('mist');
 
     // Page colour behind the overlay: write it only when it really changes,
     // and at most every 50 ms, so Home isn't restyled on every frame.
@@ -971,6 +974,7 @@
 
   let T = 0;
   let lastTs = 0;
+  let smooth = 0; // smooth frames in a row (canvas is being shown)
   let wordsOn = false;
   let out = false;
 
@@ -1080,6 +1084,7 @@
       ? Math.min(0.05, Math.max(0, (now - lastTs) / 1000)) * SPEED / SLOW
       : 0;
 
+    smooth = lastTs && now - lastTs < 45 ? smooth + 1 : 0;
     lastTs = now;
     T += dt;
 
