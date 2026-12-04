@@ -27,8 +27,10 @@
     const css = document.createElement('style');
     css.textContent = `#nudge{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(8,2,12,.55);opacity:0;transition:opacity .25s}
 #nudge.on{opacity:1}
-#nudge .box{width:100%;max-width:340px;box-sizing:border-box;padding:24px 22px 20px;border-radius:24px;text-align:center;color:#f3e3c3;
- background:linear-gradient(rgba(40,8,46,.25),rgba(20,4,26,.45)),url(img/panel.jpg) center/cover;border:1.5px solid rgba(232,190,140,.55);box-shadow:0 12px 30px rgba(0,0,0,.6)}
+#nudge .box{position:relative;width:100%;max-width:340px;box-sizing:border-box;padding:30px 30px 28px;border-radius:24px;text-align:center;color:#f3e3c3;
+ background:linear-gradient(rgba(40,8,46,.25),rgba(20,4,26,.45)),url(img/panel.jpg) center/cover;box-shadow:0 12px 30px rgba(0,0,0,.6),inset 0 0 30px rgba(0,0,0,.4)}
+#nudge .box::before{content:"";position:absolute;inset:0;pointer-events:none;border-style:solid;border-color:transparent;border-width:42px;border-image:url(img/card_frame.webp) 190 stretch}
+#nudge .box>*{position:relative;z-index:1}
 #nudge h2{margin:0 0 8px;font:400 23px "IM Fell English SC",Georgia,serif;color:#f1cf7c}
 #nudge p{margin:0 0 18px;font:400 17px/1.35 "EB Garamond",Georgia,serif;opacity:.9}
 #nudge button{display:block;width:100%;box-sizing:border-box;padding:12px;border-radius:999px;font:600 18px "EB Garamond",Georgia,serif;cursor:pointer}
