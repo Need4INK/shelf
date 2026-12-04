@@ -7,9 +7,9 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0e0416">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="home-219">
+<meta name="app-version" content="home-220">
 <script>if(/^#perf/.test(location.hash))document.write('<script src="perf.js"><\/script>')</script>   <!-- hidden measuring mode, see perf.js -->
-<script>try{document.documentElement.classList.add(sessionStorage.getItem('intro.shown')==='1'?'back':'intro-on')}catch(e){}</script>
+<script>document.documentElement.classList.add('back')</script>   <!-- intro parked (Dec 2026): Home opens directly. To bring it back: classList.add(sessionStorage.getItem('intro.shown')==='1'?'back':'intro-on') -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <link rel="preload" as="image" href="img/frame.webp" fetchpriority="high">
 <link rel="preload" as="image" href="img/canopy.webp">
@@ -79,8 +79,10 @@
 </style>
 </head>
 <body>
+<!-- intro parked (Dec 2026); intro.js, intro.txt and its home.css rules are kept for later:
 <div id="intro" class="mist" aria-hidden="true"><canvas></canvas></div>
 <script src="intro.js"></script>
+-->
 <div id="stage">
   <canvas id="sky"></canvas>
   <div id="ghost" aria-hidden="true"><img id="gHeart" src="img/ghost_heart.png" alt=""><canvas id="gBody" width="324" height="312"></canvas><img id="gHeartGlow" src="img/ghost_heart_glow.png" alt=""></div>
