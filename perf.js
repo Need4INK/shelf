@@ -4,6 +4,8 @@
      index.html#perf-night      Home at 23:00 (candle and pumpkin lit)       also: -day (13:00), -dusk (19:00)
      index.html#perf-night-storm-60   any weather name (clear partly overcast rain snow fog storm), any seconds
      index.html#perf-night-sky60      the sky and the book letters at every frame (as before step 4), to compare
+     index.html#perf-night-noglow     test only: the big glowing layers hidden, to see what they cost
+     index.html#perf-night-noblend    test only: the same layers shown without their 'screen' blending
      library.html#perf
    It waits for the intro to finish, settles 3 s, records, then shows a report: Copy it and paste it into chat.
    It counts frames, the time each animation loop takes, and which canvases are redrawn. The counting itself
@@ -11,7 +13,7 @@
 (function(){
   const tok=location.hash.slice(1).split('-').slice(1);
   const secs=+(tok.find(t=>/^\d+$/.test(t))||30),HOURS={day:13,dusk:19,night:23};
-  const hour=tok.find(t=>t in HOURS),wx=tok.find(t=>!/^\d+$/.test(t)&&!(t in HOURS)&&t!=='sky60');
+  const hour=tok.find(t=>t in HOURS),TEST=['sky60','noglow','noblend'],wx=tok.find(t=>!/^\d+$/.test(t)&&!(t in HOURS)&&!TEST.includes(t));
   const now=()=>performance.now();
   let rec=false,t0=0;
   const frames=[],loops=new Map(),cvs=new Map();   // loops: file -> {n, ms[]}; cvs: canvas -> {name, frames, calls}
@@ -68,6 +70,10 @@
     b('Again',()=>location.reload());b('Close',()=>d.remove());
     d.appendChild(document.createTextNode(txt));document.body.appendChild(d)}
 
+  // test only: what do the big glowing layers cost? (hidden, or shown without blending; never used outside #perf)
+  const GLOWS='#glow,#faceGlow,#pkGlow,#wandGlow';
+  if(tok.includes('noglow')||tok.includes('noblend')){const st=document.createElement('style');
+    st.textContent=tok.includes('noglow')?GLOWS+'{display:none!important}':GLOWS+'{mix-blend-mode:normal!important}';document.head.appendChild(st)}
   function begin(){
     // Home: freeze the time of day and pick the weather, so runs are comparable
     if(hour&&window.__preview)window.__preview(HOURS[hour]);
