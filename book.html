@@ -5,7 +5,7 @@
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="book-64">
+<meta name="app-version" content="book-65">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -179,9 +179,13 @@ let id=new URLSearchParams(location.search).get('id');
 const LANG={en:'English',ro:'Romanian',fr:'French',de:'German',es:'Spanish',it:'Italian',hu:'Hungarian',ru:'Russian',pt:'Portuguese',nl:'Dutch',pl:'Polish',ja:'Japanese'};
 const pumpkin='<img src="img/pumpkin_icon.png" alt="">';
 
-function save(mut){
-  const b=ALL.find(x=>x.id===id);if(!b)return;mut(b);
-  Store.put(b).then(()=>{const s=document.getElementById('saved');s.textContent='Saved';s.classList.add('show');clearTimeout(save.t);save.t=setTimeout(()=>s.classList.remove('show'),1100)}).catch(()=>{});
+function flash(msg){const s=document.getElementById('saved');s.textContent=msg;s.classList.add('show');clearTimeout(save.t);save.t=setTimeout(()=>s.classList.remove('show'),msg==='Saved'?1100:2500)}
+// store one field at once; if it doesn't go through, say so and put the old value back on screen
+function save(key,v){
+  const b=ALL.find(x=>x.id===id);if(!b)return;const had=key in b,old=b[key];b[key]=v;
+  Store.put(b).then(()=>flash('Saved')).catch(()=>{
+    if(b[key]===v){if(had)b[key]=old;else delete b[key]}   // a newer tap on the same field wins
+    flash("Couldn't save");if(!editing)render()});
   return b;
 }
 function year(p){const m=String(p||'').match(/\d{4}/);return m?m[0]:''}
@@ -255,13 +259,13 @@ function render(){
     const off=x=>{clearTimeout(x.t);x.classList.remove('sure');x.textContent=x.id==='sOwn'?'Owned':'Wishlist'};off(other);
     if(editing)draft.status=v;else if((b.status==='wishlist'?'wishlist':'owned')!==v){
       if(!btn.classList.contains('sure')){btn.classList.add('sure');btn.textContent='Tap again';btn.t=setTimeout(()=>off(btn),4000);return}
-      off(btn);save(x=>{x.status=v})}
+      off(btn);save('status',v)}
     document.getElementById('sOwn').setAttribute('aria-pressed',v==='owned');document.getElementById('sWish').setAttribute('aria-pressed',v==='wishlist')};
   document.getElementById('sOwn').onclick=()=>setStatus('owned');
   document.getElementById('sWish').onclick=()=>setStatus('wishlist');
   page.querySelectorAll('.pk').forEach(btn=>btn.onclick=()=>{
     const n=+btn.dataset.n,cur=(editing?draft:load().find(x=>x.id===id)||{}).rating||0,v=n===cur?0:n;   // tap the same pumpkin again to clear
-    if(editing)draft.rating=v;else save(x=>{x.rating=v});page.querySelectorAll('.pk').forEach(p=>p.classList.toggle('on',+p.dataset.n<=v));
+    if(editing)draft.rating=v;else save('rating',v);page.querySelectorAll('.pk').forEach(p=>p.classList.toggle('on',+p.dataset.n<=v));
   });
   // edit mode: Edit book → work on a copy; Save stores it (and the new cover), Cancel drops it
   const ed=document.getElementById('ed');
@@ -272,10 +276,12 @@ function render(){
     try{
       if(newCover){const k=await Store.keepCover(id,newCover,newColor);if(k){nb.cover=k.cover;if(k.color)nb.color=k.color;else delete nb.color}}
       await Store.put(nb);
-    }catch(e){ed.disabled=false;return}
+    }catch(e){
+      // not saved: stay in Edit book with her changes so Save can be tried again; keep the page's copy in step with what is stored (a new cover may have gone in)
+      const s=await Store.get(id).catch(()=>null),k=ALL.findIndex(x=>x.id===id);if(s&&k>=0)ALL[k]=s;
+      ed.disabled=false;flash("Couldn't save");return}
     const k=ALL.findIndex(x=>x.id===id);if(k>=0)ALL[k]=nb;
-    endEdit();render();document.body.scrollTo({top:0,behavior:'smooth'});
-    const sv=document.getElementById('saved');sv.classList.add('show');clearTimeout(save.t);save.t=setTimeout(()=>sv.classList.remove('show'),1100);
+    endEdit();render();document.body.scrollTo({top:0,behavior:'smooth'});flash('Saved');
   };
   document.getElementById('cancel').onclick=()=>{endEdit();render();document.body.scrollTo({top:0,behavior:'smooth'})};
   const hero=()=>{document.querySelector('.hero h1').textContent=draft.title||'Untitled';document.querySelector('.hero .by').textContent=(draft.authors||[]).join(', ')||'Unknown author';
@@ -293,7 +299,7 @@ function render(){
     if(editing){newCover=blob;newColor=color;if(newCoverURL)URL.revokeObjectURL(newCoverURL);newCoverURL=URL.createObjectURL(blob);showCover();return}
     const k=await Store.keepCover(id,blob,color).catch(()=>null);if(!k){showCover();return}
     const i=ALL.findIndex(x=>x.id===id);if(i>=0)ALL[i]=k;if(!editing)render();
-    const sv=document.getElementById('saved');sv.textContent='Saved';sv.classList.add('show');clearTimeout(save.t);save.t=setTimeout(()=>sv.classList.remove('show'),1100);
+    flash('Saved');
   };
   document.getElementById('covcam').onclick=async()=>{
     const src=editing?draft:b;
