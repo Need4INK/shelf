@@ -38,17 +38,57 @@ const Store = (() => {
     try { const a = JSON.parse(localStorage.getItem(ERR) || '[]'); a.push({ at: Date.now(), where: String(where), msg: String((e && (e.name || e.message)) || e || 'aborted') });
       localStorage.setItem(ERR, JSON.stringify(a.slice(-20))); } catch (x) {}
   }
-  function tx(db, stores, mode, fn, quiet) {
+  function tx1(db, stores, mode, fn, quiet) {
     const rw = mode === 'readwrite' && !quiet;   // quiet: the app's own upkeep (light list), not a change she made
     return new Promise((res, rej) => {
       let t; try { t = db.transaction(stores, mode); } catch (e) { if (rw) logErr(stores, e); rej(e); return; }
-      let out, r;
-      try { r = fn(t); } catch (e) { try { t.abort(); } catch (x) {} }
-      Promise.resolve(r).then(v => { out = v; }, () => { try { t.abort(); } catch (x) {} });
+      let out, r, own = null;   // own: our code failed and aborted on purpose (not a lost connection)
+      try { r = fn(t); } catch (e) { own = e; try { t.abort(); } catch (x) {} }
+      Promise.resolve(r).then(v => { out = v; }, e => { own = e || new Error('failed'); try { t.abort(); } catch (x) {} });
       t.oncomplete = () => { if (rw) counted(); res(out); };
       t.onerror = () => rej(t.error || new Error('write failed'));
-      t.onabort = () => { if (rw) logErr(stores, t.error); rej(t.error || new Error('write cut off')); };
+      t.onabort = () => { if (rw) logErr(stores, t.error); rej(own || t.error || Object.assign(new Error('write cut off'), { name: 'AbortError' })); };
     });
+  }
+  /* iOS can drop the connection (often after the app sat in the background): the read or write is tried once more on a
+     fresh connection; if that fails too, the "restart Shelf" message is shown. Never falls back to an old copy. */
+  const lost = e => !!e && (/^(InvalidStateError|UnknownError|AbortError)$/.test(e.name) || /connection|closing|closed|lost/i.test(e.message || ''));
+  async function tx(db, stores, mode, fn, quiet, once) {
+    try { return await tx1(db, stores, mode, fn, quiet); }
+    catch (e) { if (once || !lost(e)) throw e; }
+    drop(db);
+    const db2 = await open();   // if this fails, open() shows the message itself
+    try { return await tx1(db2, stores, mode, fn, quiet); }
+    catch (e) { if (lost(e)) broken(); throw e; }
+  }
+  /* forget a dropped connection, so the next open() makes a new one */
+  let cur = null;
+  function drop(db) { if (db && cur === db) { cur = null; dbp = null; } try { db && db.close(); } catch (e) {} }
+  /* nothing works without the database: say so plainly (once), instead of showing an old or empty list */
+  function broken() {
+    if (typeof document === 'undefined' || document.getElementById('dbLost')) return;
+    const show = () => { if (document.getElementById('dbLost')) return;
+      // same painted card as the Book/Add/Backup pages: purple panel + gold rim with leaf sprigs, gold pill button
+      const css = document.createElement('style');
+      css.textContent = `@font-face{font-family:"EB Garamond";font-weight:400;src:url(fonts/EBGaramond-400.woff2) format("woff2")}
+@font-face{font-family:"EB Garamond";font-weight:600;src:url(fonts/EBGaramond-600.woff2) format("woff2")}
+@font-face{font-family:"IM Fell English SC";src:url(fonts/IMFellEnglishSC.woff2) format("woff2")}
+#dbLost{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(8,2,12,.7);opacity:0;transition:opacity .25s}
+#dbLost.on{opacity:1}
+#dbLost .box{position:relative;width:100%;max-width:340px;box-sizing:border-box;padding:30px 30px 28px;border-radius:24px;text-align:center;color:#f3e3c3;
+ background:linear-gradient(rgba(40,8,46,.25),rgba(20,4,26,.45)),url(img/panel.jpg) center/cover;box-shadow:0 12px 30px rgba(0,0,0,.6),inset 0 0 30px rgba(0,0,0,.4)}
+#dbLost .box::before{content:"";position:absolute;inset:0;pointer-events:none;border-style:solid;border-color:transparent;border-width:42px;border-image:url(img/card_frame.webp) 190 stretch}
+#dbLost .box>*{position:relative;z-index:1}
+#dbLost h2{margin:0 0 8px;font:400 23px "IM Fell English SC",Georgia,serif;color:#f1cf7c}
+#dbLost p{margin:0 0 18px;font:400 17px/1.35 "EB Garamond",Georgia,serif;opacity:.9}
+#dbLost button{display:block;width:100%;box-sizing:border-box;padding:12px;border:0;border-radius:999px;font:600 18px "EB Garamond",Georgia,serif;cursor:pointer;
+ color:#2a1410;background:linear-gradient(180deg,#f3d29a,#d9a066);box-shadow:0 3px 8px rgba(0,0,0,.5)}`;
+      document.head.appendChild(css);
+      const d = document.createElement('div'); d.id = 'dbLost'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-label', 'Can\u2019t open your books');
+      d.innerHTML = '<div class="box"><h2>Can\u2019t open your books</h2><p>Restart Shelf: close it fully (swipe it away) and open it again.</p><button>Try again</button></div>';
+      d.querySelector('button').onclick = () => location.reload();
+      document.body.appendChild(d); requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add('on'))); };
+    try { document.body ? show() : document.addEventListener('DOMContentLoaded', show, { once: true }); } catch (e) {}
   }
   /* automatic snapshots (safety.js, loaded only when one is due): about once a day when the app is opened and something
      changed, or after 50 changes */
@@ -93,13 +133,13 @@ const Store = (() => {
     await tx(db, ['books', 'list'], 'readwrite', t => {
       const s = t.objectStore('books'), l = t.objectStore('list');
       for (const b of old) { if (!b.id) b.id = newId(); if (b.status !== 'wishlist') b.status = 'owned'; s.put(b); l.put(light(b)); }
-    });
+    }, false, true);
     try { localStorage.setItem(DONE, String(Date.now())); } catch (e) {}
     return db;
   }
   function open() {
     if (!dbp) {
-      dbp = new Promise((res, rej) => {
+      const once = () => new Promise((res, rej) => {
         const r = indexedDB.open('shelf', DBV);
         /* v1: books + covers. v2 adds 'list' (light copies), filled from the books inside the upgrade itself — all or nothing;
            the books and covers are only read, never changed. v3 adds 'thumbs' (empty; small covers are made when first shown) */
@@ -110,10 +150,15 @@ const Store = (() => {
           if (e.oldVersion < 3) d.createObjectStore('thumbs');
         };
         r.onblocked = () => logErr('open', 'upgrade waiting for another open page');
-        r.onsuccess = () => { const db = r.result; db.onversionchange = () => { db.close(); dbp = null; }; res(db); };   // a newer version may upgrade
+        r.onsuccess = () => { const db = r.result; cur = db;
+          db.onversionchange = () => { db.close(); if (cur === db) { cur = null; dbp = null; } };   // a newer version may upgrade
+          db.onclose = () => { if (cur === db) { cur = null; dbp = null; } };   // iOS dropped it: the next use opens a new one
+          res(db); };
         r.onerror = () => rej(r.error);
       }).then(migrate).then(cleanDemo);
-      dbp.then(() => { protect(); snapDue(); }, e => { dbp = null; logErr('open', e); });
+      // can't open: try once more; still no → the "restart Shelf" message
+      const p = dbp = once().catch(e => { logErr('open', e); return once(); });
+      p.then(() => { protect(); snapDue(); }, e => { if (dbp === p) dbp = null; logErr('open', e); broken(); });
     }
     return dbp;
   }
@@ -129,9 +174,9 @@ const Store = (() => {
     if (!freed) { const m = gone(); Object.keys(m).forEach(id => { if (/^demo-/.test(id)) delete m[id]; }); setGone(m);
       try { localStorage.setItem('shelf.demoFreed', '1'); localStorage.setItem(DEMO, String(Date.now())); } catch (e) {} return db; }
     if (done) return db;
-    const ids = (await tx(db, 'books', 'readonly', t => req(t.objectStore('books').getAllKeys()))).filter(id => /^demo-/.test(id));
+    const ids = (await tx(db, 'books', 'readonly', t => req(t.objectStore('books').getAllKeys()), false, true)).filter(id => /^demo-/.test(id));
     if (ids.length) {
-      await tx(db, ['books', 'covers', 'list', 'thumbs'], 'readwrite', t => ids.forEach(id => { t.objectStore('books').delete(id); t.objectStore('covers').delete(id); t.objectStore('list').delete(id); t.objectStore('thumbs').delete(id); }));
+      await tx(db, ['books', 'covers', 'list', 'thumbs'], 'readwrite', t => ids.forEach(id => { t.objectStore('books').delete(id); t.objectStore('covers').delete(id); t.objectStore('list').delete(id); t.objectStore('thumbs').delete(id); }), false, true);
       const m = gone(), now = Date.now(); ids.forEach(id => m[id] = now); setGone(m);
     }
     try { localStorage.setItem(DEMO, String(Date.now())); } catch (e) {}
@@ -146,13 +191,10 @@ const Store = (() => {
   function changedAt() { try { return localStorage.getItem(CAT) || ''; } catch (e) { return ''; } }
   if (chan) chan.onmessage = () => listeners.forEach(f => f());
 
-  async function all() {
-    try { const db = await open(); return await tx(db, 'books', 'readonly', t => req(t.objectStore('books').getAll())); }
-    catch (e) { return oldBooks(); }   // storage unavailable: show the old list read-only
-  }
+  async function all() { const db = await open(); return tx(db, 'books', 'readonly', t => req(t.objectStore('books').getAll())); }
   /* Home/lists: the light copies; rebuilt from the books if the counts differ (or the list can't be read) */
   async function list() {
-    let db; try { db = await open(); } catch (e) { return oldBooks().map(light); }
+    const db = await open();   // no old-list fallback: a failure shows the "restart Shelf" message
     try {
       const got = await tx(db, ['books', 'list'], 'readonly', t => Promise.all([req(t.objectStore('books').count()), req(t.objectStore('list').count())])
         .then(([nb, nl]) => nb === nl ? req(t.objectStore('list').getAll()) : null));
