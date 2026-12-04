@@ -1,13 +1,14 @@
 /* Shelf launch intro (rebuilt from scratch Dec 2026; the old one is intro-old.js, unused).
    The lavender mist (same as the launch image) clears and the first word forms as it fades.
-   Each word pulses until a tap anywhere; the tap bursts it in a poof and the next word forms.
+   Each word stays still while a lavender light pulses inside its smoke, until a tap anywhere; the tap
+   bursts it in a soft poof and the next word forms.
    The last word's poof grows into a full-screen mist, which clears over Home once Home is ready.
    Words come from intro.txt.
 
    Built to be cheap on the phone:
    - every soft shape (mist puffs, smoke wisps, glows, each finished word) is drawn into small
      pictures once, before it is needed; a frame only places and fades them;
-   - a waiting word is 2 ready pictures cross-faded (living smoke) + its glow, not hundreds of wisps;
+   - a waiting word is 2 ready pictures cross-faded (living smoke) + its lit copy, not hundreds of wisps;
    - the mist has its own half-resolution canvas, drawn only while it moves;
    - the words canvas wipes only the area drawn last frame;
    - Home stays hidden (not combined into the screen) until the closing mist covers everything.
@@ -71,10 +72,10 @@
     mistClear: 3.9,   // opening mist clears (s)
     firstWord: 1.5,   // word 1 starts forming, while the mist fades
     form: 0.3,        // a word gathers out of scattered smoke
-    pulseAfter: 0.4,  // then, after this pause, it starts to pulse (inviting a tap)
-    pulsePer: 1.3,    // one pulse
-    pulseGrow: 6,     // the pulse gets a little stronger over this many seconds of waiting
-    poof: 0.9,        // a tapped word bursts
+    pulseAfter: 0.4,  // then, after this pause, a light starts to pulse inside it (inviting a tap)
+    pulsePer: 1.8,    // one pulse of the light inside
+    pulseGrow: 6,     // the light gets a little stronger over this many seconds of waiting
+    poof: 1.0,        // a tapped word bursts into a soft round cloud
     nextAfter: 0.25,  // the next word starts forming this long after the tap
     cover: 1.0,       // the last word's poof grows into the full-screen mist
     clear: 2.1        // that mist clears over Home
@@ -85,16 +86,18 @@
     { dx: 0.064, dy: 0.012, rot: 10.2, scale: 1 },
     { dx: 0.030, dy: -0.091, rot: -9.4, scale: 2 }      // the last word
   ];
-  // the pulse, like the old ripple but in smoke: the word breathes out (gather), then a smoke ring
-  // leaves it and spreads (fast out, slow settle), with a smaller echo ring just behind
-  const BREATH = { spread: 0.05, rise: 0.03, grow: 0.3, soften: 0.18 };   // breathing out, in letter heights
-  const RIPPLE = {
-    gather: 0.35,   // the word breathes out this long before each ring leaves
-    life: 2.6,      // one ring's life (a new one every CFG.pulsePer, so 2 are alive)
-    size: 1.0,      // how far a ring spreads (extra word-sizes)
-    alpha: 0.75,    // ring brightness
-    echo: 0.18      // the echo ring leaves this much later (0.6 the size, 0.55 the brightness)
+  // the pulse: the word stays still and a lavender light glows up and dims inside its smoke
+  // (only inside the letters, like the light in the ghost's heart: nothing glows outside them)
+  const GLOW = {
+    color: '#a57dff',   // the light's colour
+    peak: 0.7,         // its strength at the top of a pulse
+    soft: 0.06          // how softly the light's edge follows the letters (in letter heights)
   };
+  // the formed words drift, softly (magic, not a dance): a very slow wave runs through each word
+  // (letters rise, dip and tilt a touch in turn), and the whole word floats and sways a hair. Sizes in letter heights, times in seconds.
+  const MOVE = { wave: 0.012, waves: 0.5, wavePer: 6.5, tilt: 0.25, bob: 0.015, bobPer: 6.2, sway: 0.6, swayPer: 7.5 };
+  // the letters: a little bigger and bolder than the original intro's, with their holes kept open
+  const MEAT = { size: 1.12, bold: 0.05 };   // size × ; extra stroke width (in letter heights)
   const FUZZ = 0.9;          // how soft the smoke letters are
   const GROWN = 1.14;        // a formed word's size (it gathers from 0.82 of this)
   const FONT = '"IM Fell English", "Palatino Linotype", Georgia, serif';
@@ -121,7 +124,7 @@
   let W = 1, H = 1, R = 1, gradC = null, puffs = null;
 
   /* ---------- pictures drawn once ---------- */
-  // soft white puffs (mist); tinted lavender copies for the poofs
+  // soft white puffs (mist and poofs)
   const mistSpr = [0, 1, 2, 3].map(() => {
     const s = canvas(128, 128), x = s.getContext('2d');
     for (let i = 0; i < 16; i++) {
@@ -133,14 +136,17 @@
     }
     return s;
   });
-  const poofSpr = mistSpr.map(m => {
-    const s = canvas(128, 128), x = s.getContext('2d');
-    x.drawImage(m, 0, 0);
-    const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  // the poof's soft round edge and its lavender, as pictures (the original intro made them every frame)
+  const poofMask = canvas(280, 280), poofTint = canvas(280, 280);
+  {
+    let x = poofMask.getContext('2d'), g = x.createRadialGradient(140, 140, 28, 140, 140, 136);
+    g.addColorStop(0, '#fff'); g.addColorStop(0.55, 'rgba(255,255,255,.52)');
+    g.addColorStop(0.85, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(140, 140, 136, 0, 6.283); x.fill();
+    x = poofTint.getContext('2d'); g = x.createRadialGradient(140, 140, 0, 140, 140, 140);
     g.addColorStop(0, '#faf7ff'); g.addColorStop(1, '#d6cbea');
-    x.globalCompositeOperation = 'source-atop'; x.fillStyle = g; x.fillRect(0, 0, 128, 128);
-    return s;
-  });
+    x.fillStyle = g; x.fillRect(0, 0, 280, 280);
+  }
   // smoke wisps the letters are made of
   const wispSpr = [0, 1, 2, 3, 4, 5, 6, 7].map(idx => {
     const s = canvas(64, 64), x = s.getContext('2d'), diff = 0.65 + 0.35 * FUZZ;
@@ -250,7 +256,7 @@
   let seq = [];
   function buildWord(w) {
     const t0 = performance.now(), spec = w.spec, i = w.i, text = w.text;
-    const baseFs = Math.min(W, H) * 0.1725, fs = baseFs * spec.scale;
+    const baseFs = Math.min(W, H) * 0.1725 * MEAT.size, fs = baseFs * spec.scale;
     const normFs = baseFs * Math.pow(spec.scale, 0.55);
     const dens = 1 / Math.pow(Math.max(0.5, spec.scale), 0.45), fuzzA = 1 / Math.pow(FUZZ, 0.52);
 
@@ -261,8 +267,12 @@
     const rawW = mw + sFs * 1.1, rawH = sFs * 1.75, fit = Math.min(1, 220 / Math.max(rawW, rawH));
     const bw = Math.max(48, Math.ceil(rawW * fit)), bh = Math.max(48, Math.ceil(rawH * fit)), dFs = sFs * fit, k = fs / dFs;
     sc.canvas.width = bw; sc.canvas.height = bh;
-    sc.font = font(dFs); sc.textAlign = 'center'; sc.textBaseline = 'middle'; sc.fillStyle = '#fff';
-    sc.fillText(text, bw / 2, bh * 0.52);
+    const ink = (x, f) => {          // the letters, made bolder by an outline of the same colour
+      x.font = font(f); x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.lineJoin = 'round'; x.lineWidth = f * MEAT.bold; x.strokeStyle = x.fillStyle;
+      x.fillText(text, 0, 0); if (MEAT.bold > 0) x.strokeText(text, 0, 0);
+    };
+    sc.fillStyle = '#fff'; sc.translate(bw / 2, bh * 0.52); ink(sc, dFs); sc.setTransform(1, 0, 0, 1, 0, 0);
     const data = sc.getImageData(0, 0, bw, bh).data;
 
     const rand = rng(5501 + i * 4099), step = Math.max(1.8, dFs / 32), raw = [];
@@ -275,15 +285,14 @@
       raw.push({ x: (x - bw / 2) * k, y: (y - bh * 0.52) * k, r, a: (a < 215 ? 0.56 : 0.88) * dens * 0.64 * fuzzA,
         ph: rand() * 6.283, ang: rand() * 6.283, s: wispSpr[Math.floor(rand() * 8)], sp: 0.6 + rand() * 0.8 });
     }
-    const maxPts = Math.round(520 * Math.pow(dens, 0.6));
+    const maxPts = Math.round(520 * Math.pow(dens, 0.6) * MEAT.size * MEAT.size * (1 + MEAT.bold * 5));   // same density as the original
     const pts = raw.length > maxPts ? raw.filter(() => rand() < maxPts / raw.length) : raw;
 
     // soft glow behind the letters (blurred once)
     const halo = canvas(bw, bh), hx = halo.getContext('2d');
-    hx.font = font(dFs); hx.textAlign = 'center'; hx.textBaseline = 'middle';
     hx.shadowColor = '#c3b4e2'; hx.shadowBlur = Math.max(8, dFs * 0.26);
     hx.fillStyle = `rgba(235,228,250,${(0.2 * dens).toFixed(3)})`;
-    hx.fillText(text, bw / 2, bh * 0.52);
+    hx.translate(bw / 2, bh * 0.52); ink(hx, dFs); hx.setTransform(1, 0, 0, 1, 0, 0);
     hx.shadowBlur = 0; hx.globalCompositeOperation = 'destination-in';
     hx.translate(bw / 2, bh / 2); hx.scale(bw / 2, bh / 2);
     const mk = hx.createRadialGradient(0, 0, 0.58, 0, 0, 1);
@@ -295,29 +304,44 @@
       scatter: fs * 0.56 * (0.65 + 0.35 * FUZZ), drift: fs * 0.024 * (0.65 + 0.35 * FUZZ),
       x: W * 0.5 + spec.dx * W, y: H * 0.5 + spec.dy * H, rot: spec.rot * Math.PI / 180
     };
-    // the formed word as pictures: A and B = at rest, its smoke drifted one way and the other
-    // (cross-faded, it lives); S1 and S2 = breathing out half and fully (the pulse cross-fades to them)
-    const pad = maxR * 1.6 * (1 + BREATH.grow) + m.drift + fs * (BREATH.spread + BREATH.rise);
-    m.bw = m.hw + pad * 2; m.bh = m.hh + pad * 2;
-    for (const [k, u, lvl] of [['A', 0, 0], ['B', Math.PI, 0], ['S1', Math.PI / 2, 0.5], ['S2', Math.PI * 1.5, 1]]) {
-      const c = m[k] = canvas(m.bw * R, m.bh * R), x = c.getContext('2d');
-      x.setTransform(R, 0, 0, R, c.width / 2, c.height / 2);
-      smoke(x, m, 0, u, 1, lvl);
+    // the formed word, letter by letter, so the letters can move on their own. For each letter:
+    // A and B = its smoke drifted one way and the other (cross-faded, it lives); L = its inner light
+    // (a soft light along the middle of its strokes, drawn with a shadow only: the letter is off-canvas)
+    const chars = [...text], full = sc.measureText(text).width, pad = maxR * 1.6 + m.drift;
+    const cen = [];
+    let pre = '';
+    for (const ch of chars) {
+      if (ch.trim()) cen.push({ ch, cx: (sc.measureText(pre).width + sc.measureText(ch).width / 2 - full / 2) * k, pts: [] });
+      pre += ch;
     }
-    // the word's smoke ring: an oval of round wisps around the letters, drawn once
-    m.rx = Math.max(fs * 0.6, (m.hw - fs * 0.6) / 2); m.ry = fs * 0.55;
-    const rr = fs * 0.12, rrand = rng(9001 + i * 313), per = Math.PI * (3 * (m.rx + m.ry) - Math.sqrt((3 * m.rx + m.ry) * (m.rx + 3 * m.ry)));
-    m.rw = (m.rx + rr * 2) * 2; m.rh = (m.ry + rr * 2) * 2;
-    m.ring = canvas(m.rw * R, m.rh * R);
-    const rg = m.ring.getContext('2d');
-    rg.setTransform(R, 0, 0, R, m.ring.width / 2, m.ring.height / 2);
-    for (let j = 0, n = Math.ceil(per / (rr * 0.3)); j < n; j++) {
-      const t = (j / n) * 6.283 + (rrand() - 0.5) * 0.08, d = 1 + (rrand() - 0.5) * 0.1, q = rr * (0.7 + rrand() * 0.6);
-      rg.globalAlpha = 0.3 + rrand() * 0.25;
-      rg.drawImage(wispSpr[j % 8], Math.cos(t) * m.rx * d - q, Math.sin(t) * m.ry * d - q, q * 2, q * 2);
+    for (const p of pts) {             // each wisp belongs to the nearest letter
+      let best = cen[0];
+      for (const c of cen) if (Math.abs(c.cx - p.x) < Math.abs(best.cx - p.x)) best = c;
+      best.pts.push(p);
     }
+    const hpad = pad;
+    m.letters = cen.map((L, j) => {
+      const b0 = j ? (cen[j - 1].cx + L.cx) / 2 : -1e5, b1 = j < cen.length - 1 ? (L.cx + cen[j + 1].cx) / 2 : 1e5;
+      let x0 = L.cx - fs * 0.35, x1 = L.cx + fs * 0.35;
+      for (const p of L.pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
+      x0 = Math.max(x0 - hpad, b0 - hpad); x1 = Math.min(x1 + hpad, b1 + hpad);
+      const lw = x1 - x0, lh = m.hh + pad * 2, ox = (x0 + x1) / 2, o = { ox, cx: L.cx, w: lw, h: lh, j };
+      for (const [key, u] of [['A', 0], ['B', Math.PI]]) {
+        const c = o[key] = canvas(lw * R, lh * R), x = c.getContext('2d');
+        x.setTransform(R, 0, 0, R, c.width / 2 - ox * R, c.height / 2);
+        wisps(x, L.pts, 0, u, m.drift, 1);
+      }
+      const c = o.L = canvas(lw * R, lh * R), x = c.getContext('2d'), off = c.width * 2;
+      x.shadowColor = GLOW.color; x.shadowBlur = fs * GLOW.soft * R; x.shadowOffsetX = off; x.fillStyle = '#000';
+      x.setTransform(R * k, 0, 0, R * k, c.width / 2 + (L.cx - ox) * R - off, c.height / 2);
+      x.font = font(dFs); x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(L.ch, 0, 0); x.fillText(L.ch, 0, 0);                         // twice: a fuller light
+      return o;
+    });
+    m.span = Math.max(fs, cen.length > 1 ? cen[cen.length - 1].cx - cen[0].cx : fs);
+    m.left = cen.length ? cen[0].cx : 0;
     // the poof: a cloud of lavender puffs around the word
-    const prand = rng(7331 + i * 2111), N = 18, worldW = mw * (fs / sFs);
+    const prand = rng(7331 + i * 2111), N = 26, worldW = mw * (fs / sFs);
     const rx = clamp((worldW / fs) * 0.14, 0.18, 0.3);
     m.pw = Math.max(worldW * 1.9, fs * 3.5); m.ph = Math.max(fs * 3.1, m.pw * 0.88);
     m.nodes = [];
@@ -325,50 +349,29 @@
       const a = (j / N) * 6.283 + (prand() - 0.5) * 0.45, d = Math.pow(prand(), 0.58);
       m.nodes.push({ nx: Math.cos(a) * d * rx, ny: Math.sin(a) * d * 0.17,
         vx: Math.cos(a) * (0.1 + prand() * 0.12), vy: Math.sin(a) * (0.09 + prand() * 0.11) - (0.03 + prand() * 0.035),
-        r: 0.26 + prand() * 0.12, ph: prand() * 6.283, a: 0.36 + prand() * 0.2, s: poofSpr[j % 4] });
+        r: 0.26 + prand() * 0.12, ph: prand() * 6.283, a: 0.42 + prand() * 0.24, s: mistSpr[j % 4] });
     }
-    m.burst = pts.filter((p, j) => j % 3 === 0);    // a third of the wisps fly off in the poof
-    m.reach = Math.max(Math.max(m.bw, m.bh) * 0.5, m.rw * 0.5 * (0.9 + RIPPLE.size) * 1.2) * GROWN * 1.12;
+    m.buf = canvas(280, 280); m.bx = m.buf.getContext('2d');   // the poof is drawn here, then placed
+    m.reach = Math.max(m.hw / 2 + pad, ...m.letters.map(o => Math.hypot(Math.abs(o.ox) + o.w / 2, o.h / 2))) * GROWN + fs * (MOVE.wave + MOVE.bob) * 2 + fs * 0.2;
     w.m = m;
     if (ip) ip.mark(`built word ${i + 1} (${(performance.now() - t0).toFixed(0)} ms)`, t0);
   }
-  // glow + smoke wisps; conv 1 = scattered, 0 = formed; u = which way the smoke has drifted;
-  // lvl = how far it has breathed out (0 rest, 1 full): each wisp spreads its own way, lifts and softens
-  function smoke(x, m, conv, u, alpha, lvl = 0) {
-    const hs = 1 + 0.1 * lvl;
-    x.globalAlpha = alpha * 0.84 * (1 - 0.25 * lvl);
-    x.drawImage(m.halo, -m.hw * hs / 2, -m.hh * hs / 2, m.hw * hs, m.hh * hs);
-    const sc = m.scatter * conv, dr = m.drift, grow = (1 + conv * 0.55) * (1 + BREATH.grow * lvl);
-    const out = m.fs * BREATH.spread * lvl, up = m.fs * BREATH.rise * lvl, fade = 1 - BREATH.soften * lvl;
-    for (const p of m.pts) {
+  // glow + smoke wisps; conv 1 = scattered, 0 = formed; u = which way the smoke has drifted
+  function smoke(x, m, conv, u, alpha, bare) {
+    if (!bare) {
+      x.globalAlpha = alpha * 0.84;
+      x.drawImage(m.halo, -m.hw / 2, -m.hh / 2, m.hw, m.hh);
+    }
+    wisps(x, m.pts, m.scatter * conv, u, m.drift, alpha, 1 + conv * 0.55);
+  }
+  function wisps(x, list, sc, u, dr, alpha, grow = 1) {
+    for (const p of list) {
       const r = p.r * grow;
-      x.globalAlpha = clamp(alpha * p.a * fade, 0, 1);
+      x.globalAlpha = clamp(alpha * p.a, 0, 1);
       x.drawImage(p.s,
-        p.x + Math.cos(p.ang) * (sc + out * p.sp) + Math.sin(u + p.ph) * dr - r,
-        p.y + Math.sin(p.ang) * (sc + out * p.sp * 0.7) + Math.cos(u + p.ph) * dr - up * p.sp - r, r * 2, r * 2);
+        p.x + Math.cos(p.ang) * sc + Math.sin(u + p.ph) * dr - r,
+        p.y + Math.sin(p.ang) * sc + Math.cos(u + p.ph) * dr - r, r * 2, r * 2);
     }
-  }
-  // smoke rings leaving the word: born every pulsePer at gather; each ring = 1 picture
-  function ripples(m, tw, strength) {
-    const per = CFG.pulsePer, k = Math.floor(tw / per), big = 1 + 0.2 * strength;
-    const ring = (p, sz, al) => {
-      if (p <= 0 || p >= 1) return;
-      const e = 1 - (1 - p) * (1 - p) * (1 - p);                       // fast out, slow settle
-      const g = (0.9 + sz * e) * big;
-      wx.globalAlpha = clamp(RIPPLE.alpha * al * strength * Math.min(1, p * 6) * (1 - p) * (1 - p), 0, 1);
-      wx.drawImage(m.ring, -m.rw * g / 2, -m.rh * g / 2, m.rw * g, m.rh * g);
-    };
-    for (let j = k - 1; j <= k; j++) {
-      if (j < 0) continue;
-      const born = j * per + RIPPLE.gather;
-      ring((tw - born) / RIPPLE.life, RIPPLE.size, 1);
-      ring((tw - born - RIPPLE.echo) / (RIPPLE.life * 0.8), RIPPLE.size * 0.6, 0.55);
-    }
-  }
-  // how far the word has breathed out: swells over gather, eases back as its ring leaves
-  function breath(tw) {
-    const c = tw % CFG.pulsePer, G = RIPPLE.gather;
-    return c < G ? (1 - Math.cos(Math.PI * c / G)) / 2 : 1 - sm(0, CFG.pulsePer - G, c - G);
   }
 
   // words canvas: wipe only what was drawn last frame
@@ -381,72 +384,88 @@
       if (w.done || T < w.at) continue;
       if (!w.m) buildWord(w);
       if (drawWord(w)) {
-        const m = w.m, r = m.reach + (w.tap != null ? m.pw * (w.last ? 1.5 : 0.85) : 0);
+        const m = w.m, r = w.tap == null ? m.reach : Math.max(m.reach, Math.hypot(m.pw, m.ph) / 2 * (w.last ? 1.8 : 1) + 2);
         wipe.push([m.x - r, m.y - r, r * 2, r * 2]);
       } else w.done = true;
     }
   }
   function drawWord(w) {
     const m = w.m, age = T - w.at;
+    // the poof's progress (the original intro's timing): 0 until tapped
+    const p = w.tap == null ? 0 : clamp((T - w.tap) / CFG.poof, 0, 1);
+    const cover = w.last && w.tap != null ? clamp((T - w.tap) / CFG.cover, 0, 1) : 0;
+    if (w.tap != null && (w.last ? cover >= 1 : p >= 1)) return false;
     wx.setTransform(R, 0, 0, R, m.x * R, m.y * R);
     wx.rotate(m.rot);
-    if (w.tap == null || T - w.tap < 0.3) {
-      const s0 = w.tap == null ? 0 : sm(0, 0.3, T - w.tap);   // fades as the poof takes over
+
+    // the word: still; it fades as its poof takes over
+    const a = w.tap == null ? 1 : 1 - (w.last ? sm(0.02, 0.3, p) : sm(0, 0.25, p));
+    if (a > 0.002) {
       if (age < CFG.form) {
         // gathering out of scattered smoke (drawn live, only for these few frames)
         const sc = GROWN * (0.82 + 0.18 * sm(0, CFG.form, age));
         wx.scale(sc, sc);
-        smoke(wx, m, 1 - sm(0, 0.18, age), 0, sm(0, 0.15, age) * (1 - s0));
+        smoke(wx, m, 1 - sm(0, 0.18, age), 0, sm(0, 0.15, age) * a);
         wx.scale(1 / sc, 1 / sc);
       } else {
         const t = age - CFG.form, tw = t - CFG.pulseAfter;
-        // the pulse: eases in, then a little stronger the longer the word waits
-        let lvl = 0, strength = 0;
-        if (w.tap == null && tw > 0) {
-          strength = sm(0, 0.5, tw) * (0.7 + 0.3 * Math.min(1, tw / CFG.pulseGrow));
-          lvl = strength * breath(tw);
+        // the light inside: glows up and dims, a little stronger the longer the word waits
+        let glow = 0;
+        if (tw > 0) glow = sm(0, 0.6, tw) * (0.75 + 0.25 * Math.min(1, tw / CFG.pulseGrow)) * (1 - Math.cos(tw * 6.283 / CFG.pulsePer)) / 2 * a * GLOW.peak;
+        // the movement (eases in from the still, just-formed word): the whole word bobs and sways,
+        // and a slow wave runs through it, each letter rising, dipping and tilting in turn
+        const ws = sm(0, 2.5, t), f = m.fs, T2 = 6.283;
+        wx.save();
+        wx.rotate(MOVE.sway * Math.PI / 180 * Math.sin(t * T2 / MOVE.swayPer + 1) * ws);
+        wx.translate(0, MOVE.bob * f * Math.sin(t * T2 / MOVE.bobPer) * ws);
+        wx.scale(GROWN, GROWN);
+        wx.globalAlpha = a * 0.84;            // the word's soft glow, whole (it moves with the word)
+        wx.drawImage(m.halo, -m.hw / 2, -m.hh / 2, m.hw, m.hh);
+        const kx = T2 * MOVE.waves / m.span, amp = MOVE.wave * f * ws;
+        for (const o of m.letters) {
+          const ph = kx * (o.cx - m.left) - t * T2 / MOVE.wavePer;
+          const mix = (1 - Math.cos(t * 1.6 + o.j * 0.9)) / 2;      // each letter's smoke drifts at its own pace
+          wx.save();
+          wx.translate(o.ox, amp * Math.sin(ph));
+          wx.rotate(Math.atan(amp * kx * Math.cos(ph)) * MOVE.tilt);
+          wx.globalAlpha = a * (1 - mix); wx.drawImage(o.A, -o.w / 2, -o.h / 2, o.w, o.h);
+          wx.globalAlpha = a * mix; wx.drawImage(o.B, -o.w / 2, -o.h / 2, o.w, o.h);
+          if (glow > 0.004) {
+            wx.globalCompositeOperation = 'lighter';
+            wx.globalAlpha = glow; wx.drawImage(o.L, -o.w / 2, -o.h / 2, o.w, o.h);
+            wx.globalCompositeOperation = 'source-over';
+          }
+          wx.restore();
         }
-        const sc = GROWN * (1 + 0.12 * s0), mix = (1 - Math.cos(t * 1.6)) / 2, a = 1 - s0;
-        const rest = lvl <= 0.5 ? 1 - 2 * lvl : 0, s1 = lvl <= 0.5 ? 2 * lvl : 2 - 2 * lvl, s2 = lvl > 0.5 ? 2 * lvl - 1 : 0;
-        const pic = (c, k) => { if (k > 0.004) { wx.globalAlpha = a * k; wx.drawImage(c, -m.bw / 2, -m.bh / 2, m.bw, m.bh); } };
-        wx.scale(sc, sc);
-        pic(m.A, rest * (1 - mix)); pic(m.B, rest * mix); pic(m.S1, s1); pic(m.S2, s2);
-        if (strength > 0.01) ripples(m, tw, strength * a);
-        wx.scale(1 / sc, 1 / sc);
+        wx.restore();
       }
     }
     if (w.tap == null) return true;
 
-    // the poof
-    const p = clamp((T - w.tap) / CFG.poof, 0, 1);
-    const cover = w.last ? clamp((T - w.tap) / CFG.cover, 0, 1) : 0;
-    if (!w.last && p >= 1) return false;
-    if (w.last && cover >= 1) return false;
-    const e = 1 - (1 - p) * (1 - p);
-    // wisps fly off
-    const wa = 1 - sm(0.1, 0.8, p);
-    if (wa > 0.01) {
-      const out = m.fs * 0.55 * e, up = m.fs * 0.25 * e, grow = GROWN * (1 + 1.2 * p);
-      for (const q of m.burst) {
-        const r = q.r * grow;
-        wx.globalAlpha = clamp(q.a * 1.3 * wa, 0, 1);
-        wx.drawImage(q.s,
-          q.x * GROWN * (1 + 0.5 * e) + Math.cos(q.ang) * out * q.sp - r,
-          q.y * GROWN * (1 + 0.5 * e) + Math.sin(q.ang) * out * q.sp - up - r, r * 2, r * 2);
-      }
-    }
-    // the lavender cloud swells and melts (the last one into the closing mist)
+    // the poof: the original intro's soft round cloud (puffs in a small picture, given a soft edge
+    // and the lavender, then placed); the last one swells and melts into the closing mist
     const ca = sm(0, 0.2, p) * (w.last ? 1 - sm(0.3, 0.75, cover) : 1 - sm(0.32, 1, p));
-    if (ca > 0.01) {
-      const fill = w.last ? 1 + 0.8 * sm(0, 0.75, cover) : 1, swell = 1 + 0.45 * sm(0, 1, p);
-      const kx = m.pw * fill, ky = m.ph * fill;
+    if (ca > 0.002) {
+      const b = m.bx, swell = 1 + 0.45 * sm(0, 1, p);
+      b.setTransform(1, 0, 0, 1, 0, 0);
+      b.globalCompositeOperation = 'source-over';
+      b.clearRect(0, 0, 280, 280);
       for (const q of m.nodes) {
-        const r = q.r * swell * 0.5 * kx;
-        wx.globalAlpha = q.a * ca;
-        wx.drawImage(q.s,
-          (q.nx + q.vx * p + Math.sin(p * 3.4 + q.ph) * 0.032 * p) * kx - r,
-          (q.ny + q.vy * p + Math.cos(p * 3 + q.ph) * 0.032 * p) * ky - r, r * 2, r * 2);
+        const x = 140 + (q.nx + q.vx * p + Math.sin(p * 3.4 + q.ph) * 0.032 * p) * 280;
+        const y = 140 + (q.ny + q.vy * p + Math.cos(p * 3 + q.ph) * 0.032 * p) * 280;
+        const rad = q.r * swell * 140, c = Math.cos(q.ph + p), n = Math.sin(q.ph + p);
+        b.setTransform(c, n, -n, c, x, y);
+        b.globalAlpha = q.a;
+        b.drawImage(q.s, -rad, -rad, rad * 2, rad * 2);
       }
+      b.setTransform(1, 0, 0, 1, 0, 0);
+      b.globalAlpha = 1;
+      b.globalCompositeOperation = 'destination-in'; b.drawImage(poofMask, 0, 0);
+      b.globalCompositeOperation = 'source-atop'; b.drawImage(poofTint, 0, 0);
+      b.globalCompositeOperation = 'source-over';
+      const fill = w.last ? 1 + 0.8 * sm(0, 0.75, cover) : 1;
+      wx.globalAlpha = ca;
+      wx.drawImage(m.buf, -m.pw * fill / 2, -m.ph * fill / 2, m.pw * fill, m.ph * fill);
     }
     return true;
   }
