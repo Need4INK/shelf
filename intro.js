@@ -868,8 +868,11 @@
   let seq = [];
 
   function size() {
-    W = Math.max(1, innerWidth);
-    H = Math.max(1, innerHeight);
+    // Size from the overlay's real box: it runs under the notch and home
+    // bar (safe areas), so innerHeight is too short and stretched the canvas.
+    const bx = ov.getBoundingClientRect();
+    W = Math.max(1, bx.width || innerWidth);
+    H = Math.max(1, bx.height || innerHeight);
     DPR = Math.min(devicePixelRatio || 1, 1.5);
 
     cv.width = Math.round(W * DPR);
@@ -968,14 +971,13 @@
   /*
     Each word waits for a tap ("cast the spell"). Taps are counted, so
     quick taps play the words on their usual schedule; while a word
-    waits, a faint lavender ripple pulses where it will appear.
+    waits, a faint lavender ripple pulses in the lower third.
   */
   let taps = 0;
   let waiting = false;
   let waitT = 0;
   let ripA = 0;
   let ripT = 0;
-  let ripK = 0;
 
   ov.addEventListener('pointerdown', e => {
     if (out) return;
@@ -986,17 +988,16 @@
 
   function drawRipple(dt) {
     waitT = waiting ? waitT + dt : 0;
-    if (waiting) ripK = taps;
 
     const target = waiting && wordsOn && waitT > 0.4 ? 1 : 0;
     ripA += (target - ripA) * Math.min(1, dt * (target ? 2.5 : 8));
     if (ripA < 0.01) { ripA = 0; ripT = 0; return; }
     ripT += dt;
 
-    const sp = seq[ripK].spec;
-    const x = W * 0.5 + sp.dx * W;
-    const y = H * 0.5 + sp.dy * H;
-    const R = Math.min(W, H) * 0.13 * (sp.scale > 1 ? 1.4 : 1);
+    // Same spot for every word: centred in the lower third of the screen.
+    const x = W * 0.5;
+    const y = H * 5 / 6;
+    const R = Math.min(W, H) * 0.13;
     const PER = 2.6;
 
     ctx.save();
