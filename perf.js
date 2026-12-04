@@ -3,6 +3,7 @@
      index.html#perf            Home as it is now, 30 s
      index.html#perf-night      Home at 23:00 (candle and pumpkin lit)       also: -day (13:00), -dusk (19:00)
      index.html#perf-night-storm-60   any weather name (clear partly overcast rain snow fog storm), any seconds
+     index.html#perf-night-sky60      the sky redrawn every frame (as before step 4), to compare
      library.html#perf
    It waits for the intro to finish, settles 3 s, records, then shows a report: Copy it and paste it into chat.
    It counts frames, the time each animation loop takes, and which canvases are redrawn. The counting itself
@@ -10,7 +11,7 @@
 (function(){
   const tok=location.hash.slice(1).split('-').slice(1);
   const secs=+(tok.find(t=>/^\d+$/.test(t))||30),HOURS={day:13,dusk:19,night:23};
-  const hour=tok.find(t=>t in HOURS),wx=tok.find(t=>!/^\d+$/.test(t)&&!(t in HOURS));
+  const hour=tok.find(t=>t in HOURS),wx=tok.find(t=>!/^\d+$/.test(t)&&!(t in HOURS)&&t!=='sky60');
   const now=()=>performance.now();
   let rec=false,t0=0;
   const frames=[],loops=new Map(),cvs=new Map();   // loops: file -> {n, ms[]}; cvs: canvas -> {name, frames, calls}

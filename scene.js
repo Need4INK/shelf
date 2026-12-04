@@ -197,8 +197,9 @@ function drawCastleImg(c,P,day,night,warm,t){
   o.globalCompositeOperation='source-over';
   }
   // castle canvas: redrawn when the castle changed, after a re-fit, and every frame while its window lights flicker
-  if(!fitBand(castleB)&&!changed&&!(night>.01)&&!castleLit)return;
-  wipe(castleB);castleLit=night>.01;
+  const lights=night>.01;   // window lights flicker with the sky (30 a second when calm); wiped once when night ends
+  if(!fitBand(castleB)&&!changed&&!(lights&&skyNow)&&!(castleLit&&!lights))return;
+  wipe(castleB);castleLit=lights;
   c.drawImage(oc,CX,CY,CW,CH);
   if(night>.01){
     c.globalAlpha=night*clamp(.78+.22*noise(t*2.1));if(ready(cLa))c.drawImage(cLa,CX,CY,CW,CH);
@@ -808,6 +809,12 @@ function frame(){
   try{draw()}catch(e){console.error(e)}
   raf=requestAnimationFrame(frame);
 }
+const SKY60=/sky60/.test(location.hash);let skyAcc=0,skyNow=true,skyDrawnGen=-1,flyDt=0,birdCol='';
+const flyB=band('skyFly',0,'top',W,H),flyR=[];castleB.cv.before(flyB.cv);   // flyers' canvas: above the sky, below the castle
+function drawFlyers(c,t,P,rects){
+  for(const f of fly){if(f.k==='b')drawBird(c,f,t,birdCol);else drawDragon(c,f,t,flyDt,P);
+    if(rects){const r=f.k==='b'?12*f.s+5:66*f.s+10;rects.push([f.x-r,f.y-r,2*r,2*r])}}   // the area each one may cover (wings, bob)
+}
 function draw(){
   const t=performance.now()/1000,dt=Math.max(0,Math.min(.1,t-last));last=t;
   let h;
@@ -823,47 +830,63 @@ function draw(){
   {const e=Math.min(1,dt/1.2);for(let k=0;k<6;k++)wxV[k]+=(wxT[k]-wxV[k])*e}
   const P0=pal(vh),P=wxPal(P0,day,night),skyTop=rgb(P[0]);if(skyTop!==lastSkyTop){lastSkyTop=skyTop;document.documentElement.style.setProperty('--skyTop',skyTop)}
   const c=sx;
-  // sky
-  const s0=rgb(P[0]),s1=rgb(P[1]);
-  useLayer(c,skyL,s0+s1,x=>{const q=x.createLinearGradient(0,0,0,330);q.addColorStop(0,s0);q.addColorStop(1,s1);x.fillStyle=q;x.fillRect(0,-SKYX,W,H+SKYX)});
-  let g;
-  // stars
-  if(night>0){for(const b of STARB)b.length=0;
-    for(const s of stars){const a=night*(.45+.55*Math.sin(t*s.s+s.p));if(a<=0)continue;
-      const q=Math.round((s.g?a:a*.85)*STQ);if(q>0)STARB[(s.g?STQ+1:0)+q].push(s)}
-    for(let i=0;i<STARB.length;i++){const B=STARB[i];if(!B.length)continue;
-      c.fillStyle=STARC[i];c.beginPath();
-      for(const s of B)if(s.g){const r=s.r*2.6;c.moveTo(s.x,s.y-r);c.lineTo(s.x+r*.25,s.y);c.lineTo(s.x,s.y+r);c.lineTo(s.x-r*.25,s.y);c.closePath();c.moveTo(s.x-r,s.y);c.lineTo(s.x,s.y+r*.25);c.lineTo(s.x+r,s.y);c.lineTo(s.x,s.y-r*.25);c.closePath()}
-        else c.rect(s.x,s.y,s.r,s.r);
-      c.fill()}}
-  // sun & moon on an arc; x 200→880, peak above the castle
-  const sp=(vh-6.5)/12,mp=((vh+5.5)%24)/12;
-  if(sp>-.1&&sp<1.1)drawSun(c,200+680*sp,320-248*Math.sin(Math.PI*clamp(sp,-.1,1.1)),ss(-.08,.02,alt),warm,t);
-  if(mp>-.1&&mp<1.1)drawMoon(c,200+680*mp,320-234*Math.sin(Math.PI*clamp(mp,-.1,1.1)),ss(-.02,.12,-alt)*.98+.02*0,P0);
-  // clouds
-  // (weather: grey days turn them grey and bring in more; the first six are the scene's own clouds)
-  const A=wxV[0],cc=mix(mix(mix([255,255,255],[255,180,170],warm),[90,60,130],night),mix(mix([172,176,190],[54,48,76],night),mix([104,104,120],[34,30,52],night),wxV[5]),Math.min(1,wxV[1]*1.3));
-  const ca=Math.min(1,(.5-.3*night)*(1+.6*ss(.5,1,A)));
-  const cp=wxTint(wxCloudP,cc);
-  for(let i=0;i<clouds.length;i++){const cl=clouds[i];cl.x+=cl.v*dt*(1+.8*wxV[5]);if(cl.x>W+160)cl.x=-160;
-    const f=i<6?.6+.4*Math.min(1,A/.3):clamp((A-.32-(i-6)*.06)/.15);if(f<=0)continue;
-    c.globalAlpha=ca*f;for(const [dx,dy,r] of cl.p)c.drawImage(cp,cl.x+dx-r,cl.y+dy-r,2*r,2*r)}
-  c.globalAlpha=1;
-  // a full cloud deck: veils the sun, moon and stars (they keep moving underneath)
-  const deck=ss(.55,1,A)*(.6+.3*wxV[1]);
-  if(deck>.01){g=c.createLinearGradient(0,-SKYX,0,320);g.addColorStop(0,rgb(cc,deck));g.addColorStop(1,rgb(cc,deck*.45));c.fillStyle=g;c.fillRect(0,-SKYX,W,330+SKYX)}
-  wxLightning(c,t,dt);
-  // far mountains + haze
-  const fr=rgb(P[2]),h0=rgb(P[6],0),h1=rgb(P[6],.45);
-  useLayer(c,farL,fr+h0+h1,x=>{smoothRidge(x,far,H);x.fillStyle=fr;x.fill();
-    const q=x.createLinearGradient(0,170,0,330);q.addColorStop(0,h0);q.addColorStop(1,h1);x.fillStyle=q;x.fillRect(0,170,W,H)});
-  wxFogBanks(c,true,t,dt);
-  // flyers (behind castle for depth)
+  // F4 (owner's OK, Dec 2026): the sky canvas (sky, stars, sun, moon, clouds, far mountains) is redrawn 30 times a
+  // second while only slow things move there; every frame while birds or the dragon fly, lightning flashes, the day
+  // runs fast, or the wand works. Movement uses the real time passed, so nothing moves slower. #sky60 in the address
+  // keeps it at every frame, to compare.
+  // flyers (behind castle for depth): move every frame
   if(t>nextSpawn&&fly.length<9)spawn(night,day,t);
   for(const f of fly){f.x+=(f.k==='d'?(f.v>0?f.sp:-f.sp):f.v)*dt}
   for(let i=fly.length-1;i>=0;i--)if(fly[i].x<-140||fly[i].x>W+140)fly.splice(i,1);
-  const birdCol=rgb(mix([40,30,60],[20,10,35],warm));
-  for(const f of fly){if(f.k==='b')drawBird(c,f,t,birdCol);else drawDragon(c,f,t,dt,P)}
+  flyDt=dt;birdCol=rgb(mix([40,30,60],[20,10,35],warm));
+  skyAcc+=dt;
+  // a dragon breathing fire (or about to): its fire is additive, so the flyers go on the sky canvas, at every frame
+  const fire=fly.some(f=>f.k==='d'&&(f.ft>0||f.fire>0&&Math.abs((f.v>0?f.x/W:1-f.x/W)-f.fire)<.07));
+  const skyFast=SKY60||fire||wxBolt>=0||(mode!=='live'&&!scrubbing)||(wand&&wand.t<2.45);
+  skyNow=skyFast||skyAcc>=.029||skyGen!==skyDrawnGen;
+  if(skyNow){const sdt=skyAcc;skyAcc=0;skyDrawnGen=skyGen;
+    // sky
+    const s0=rgb(P[0]),s1=rgb(P[1]);
+    useLayer(c,skyL,s0+s1,x=>{const q=x.createLinearGradient(0,0,0,330);q.addColorStop(0,s0);q.addColorStop(1,s1);x.fillStyle=q;x.fillRect(0,-SKYX,W,H+SKYX)});
+    let g;
+    // stars
+    if(night>0){for(const b of STARB)b.length=0;
+      for(const s of stars){const a=night*(.45+.55*Math.sin(t*s.s+s.p));if(a<=0)continue;
+        const q=Math.round((s.g?a:a*.85)*STQ);if(q>0)STARB[(s.g?STQ+1:0)+q].push(s)}
+      for(let i=0;i<STARB.length;i++){const B=STARB[i];if(!B.length)continue;
+        c.fillStyle=STARC[i];c.beginPath();
+        for(const s of B)if(s.g){const r=s.r*2.6;c.moveTo(s.x,s.y-r);c.lineTo(s.x+r*.25,s.y);c.lineTo(s.x,s.y+r);c.lineTo(s.x-r*.25,s.y);c.closePath();c.moveTo(s.x-r,s.y);c.lineTo(s.x,s.y+r*.25);c.lineTo(s.x+r,s.y);c.lineTo(s.x,s.y-r*.25);c.closePath()}
+          else c.rect(s.x,s.y,s.r,s.r);
+        c.fill()}}
+    // sun & moon on an arc; x 200→880, peak above the castle
+    const sp=(vh-6.5)/12,mp=((vh+5.5)%24)/12;
+    if(sp>-.1&&sp<1.1)drawSun(c,200+680*sp,320-248*Math.sin(Math.PI*clamp(sp,-.1,1.1)),ss(-.08,.02,alt),warm,t);
+    if(mp>-.1&&mp<1.1)drawMoon(c,200+680*mp,320-234*Math.sin(Math.PI*clamp(mp,-.1,1.1)),ss(-.02,.12,-alt)*.98+.02*0,P0);
+    // clouds
+    // (weather: grey days turn them grey and bring in more; the first six are the scene's own clouds)
+    const A=wxV[0],cc=mix(mix(mix([255,255,255],[255,180,170],warm),[90,60,130],night),mix(mix([172,176,190],[54,48,76],night),mix([104,104,120],[34,30,52],night),wxV[5]),Math.min(1,wxV[1]*1.3));
+    const ca=Math.min(1,(.5-.3*night)*(1+.6*ss(.5,1,A)));
+    const cp=wxTint(wxCloudP,cc);
+    for(let i=0;i<clouds.length;i++){const cl=clouds[i];cl.x+=cl.v*sdt*(1+.8*wxV[5]);if(cl.x>W+160)cl.x=-160;
+      const f=i<6?.6+.4*Math.min(1,A/.3):clamp((A-.32-(i-6)*.06)/.15);if(f<=0)continue;
+      c.globalAlpha=ca*f;for(const [dx,dy,r] of cl.p)c.drawImage(cp,cl.x+dx-r,cl.y+dy-r,2*r,2*r)}
+    c.globalAlpha=1;
+    // a full cloud deck: veils the sun, moon and stars (they keep moving underneath)
+    const deck=ss(.55,1,A)*(.6+.3*wxV[1]);
+    if(deck>.01){g=c.createLinearGradient(0,-SKYX,0,320);g.addColorStop(0,rgb(cc,deck));g.addColorStop(1,rgb(cc,deck*.45));c.fillStyle=g;c.fillRect(0,-SKYX,W,330+SKYX)}
+    wxLightning(c,t,sdt);
+    // far mountains + haze
+    const fr=rgb(P[2]),h0=rgb(P[6],0),h1=rgb(P[6],.45);
+    useLayer(c,farL,fr+h0+h1,x=>{smoothRidge(x,far,H);x.fillStyle=fr;x.fill();
+      const q=x.createLinearGradient(0,170,0,330);q.addColorStop(0,h0);q.addColorStop(1,h1);x.fillStyle=q;x.fillRect(0,170,W,H)});
+    wxFogBanks(c,true,t,sdt);
+    if(fire)drawFlyers(c,t,P);   // a dragon breathing fire: the flyers are drawn here, where its fire adds light to the sky and mountains
+  }
+  // flyers (behind castle for depth): on their own canvas at every frame, unless a dragon breathes fire (moved above)
+  const fb=fitBand(flyB),fq=flyB.ctx;
+  if(fb)flyR.length=0;
+  for(const r of flyR)fq.clearRect(r[0],r[1],r[2],r[3]);flyR.length=0;   // wipe only where flyers were last frame
+  if(!fire)drawFlyers(fq,t,P,flyR);
   // castle and hills
   if(ready(cShape))drawCastleImg(castleB.ctx,P,day,night,warm,t);
   else{fitBand(castleB);wipe(castleB);castleLit=true;drawCastle(castleB.ctx,P,day*(.5+.5*warm)+.15,night,t)}   // until the picture loads: the drawn castle, every frame
