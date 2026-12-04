@@ -5,7 +5,7 @@
 <script>if(top!==self){try{if(/frame\.html$/.test(parent.location.pathname))document.documentElement.style.cssText+=';--sat:47px;--sab:34px'}catch(e){}}else if(Math.min(screen.width,screen.height)>=600)location.replace('frame.html#'+encodeURIComponent((location.pathname.split('/').pop()||'index.html')+location.search+location.hash))</script>   <!-- iPad/laptop: shown inside an iPhone-sized screen, see frame.html -->
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="search-19">
+<meta name="app-version" content="search-20">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -209,7 +209,9 @@ function row(b, ws) {
 const PAGE = 40;
 let more = null, moreFn = null;
 const io = window.IntersectionObserver ? new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && moreFn) moreFn(); }, { root: $('res'), rootMargin: '0px 0px 800px 0px' }) : null;
+let frame = 0;   // a draw waiting for the next screen refresh (typing fast: one draw per frame, not per letter)
 function render() {
+  if (frame) { cancelAnimationFrame(frame); frame = 0; }
   const q = $('q').value, ws = words(q), out = $('out');
   $('clr').hidden = !q;
   if (more) { io && io.unobserve(more); more = null; } moreFn = null;
@@ -266,7 +268,7 @@ function render() {
   }
 }
 
-$('q').addEventListener('input', () => { $('res').scrollTop = 0; render(); });
+$('q').addEventListener('input', () => { $('res').scrollTop = 0; if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); }); });
 $('form').addEventListener('submit', e => { e.preventDefault(); remember($('q').value); $('q').blur(); });
 $('clr').onclick = () => { $('q').value = ''; render(); $('q').focus(); };
 $('lists').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; setList(c.dataset.v); $('res').scrollTop = 0; render(); };
@@ -281,7 +283,10 @@ if (document.fonts) document.fonts.ready.then(place);
 // coming back from a book: the same search again; from Home: a fresh one
 try { if (/\/book\.html/.test(document.referrer)) $('q').value = sessionStorage.getItem(LAST) || ''; else which = 'all'; } catch (e) {}
 setList(which);
-const load = () => Store.all().then(a => { books = a; render(); });
+// after the books load, fold them in small batches in the background, so the first letter typed has nothing left to fold
+const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 500 }) : f => setTimeout(f, 16);
+const prefold = list => { let i = 0; const go = () => { if (list !== books) return; const end = Math.min(i + 50, list.length); for (; i < end; i++) ff(list[i]); if (i < list.length) idle(go); }; idle(go); };
+const load = () => Store.all().then(a => { books = a; render(); prefold(a); });
 load(); Store.onChange(load);
 addEventListener('pageshow', e => { if (e.persisted) load(); }); addEventListener('shelf-undo', load);
 // ready to type straight away (the iPhone may still want a tap on the field to show the keyboard)
