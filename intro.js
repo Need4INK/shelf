@@ -1001,26 +1001,70 @@
     ripT += dt;
 
     // Same spot for every word: centred in the lower third of the screen.
-    const R = Math.min(W, H) * 0.13;
+    const R0 = Math.min(W, H) * 0.13;
     const x = W * 0.5;
-    const y = H * 5 / 6 - R; // raised by half its diameter
-    const PER = 2.6;
+    const y = H * 5 / 6 - R0; // raised by half its diameter (fixed spot)
+    const PER = 2.6;          // life of one ring
+    const GAP = PER / 2;      // a new ring every 1.3 s (2 alive at once)
+    const GATHER = 0.35;      // light gathers into a dot, then the ring leaves
+    const ECHO = 0.18;        // smaller echo ring follows the main one
+
+    // Gentle build-up: the longer a word waits, the slightly bigger and
+    // brighter the ripple (full after ~6 s, capped, still faint).
+    const grow = Math.min(1, Math.max(0, waitT - 0.4) / 6);
+    const R = R0 * (1 + 0.2 * grow);
+    const lum = ripA * (1 + 0.3 * grow);
 
     ctx.save();
-    ctx.strokeStyle = '#d6cbea';
-    for (let n = 0; n < 2; n++) {
-      const p = ((ripT + n * PER / 2) % PER) / PER;
-      if (ripT < n * PER / 2) continue;
-      const a = ripA * Math.min(1, p * 6) * (1 - p) * (1 - p);
-      const r = R * (0.15 + p);
+    ctx.strokeStyle = ctx.fillStyle = '#d6cbea';
+
+    // Two strokes per ring = soft halo + crisp line (no gradients).
+    const ring = (r, a, w) => {
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.globalAlpha = a * 0.12;
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 7 * w;
       ctx.stroke();
       ctx.globalAlpha = a * 0.4;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.5 * w;
       ctx.stroke();
+    };
+
+    // Rings born at k*GAP + GATHER; only the last two can still be alive.
+    const k = Math.floor(ripT / GAP);
+    for (let j = k - 1; j <= k; j++) {
+      if (j < 0) continue;
+      const born = j * GAP + GATHER;
+
+      // Main ring: fast out, slow settle (easeOutCubic).
+      const p = (ripT - born) / PER;
+      if (p >= 0 && p < 1) {
+        const e = 1 - (1 - p) * (1 - p) * (1 - p);
+        ring(R * (0.15 + e), lum * Math.min(1, p * 6) * (1 - p) * (1 - p), 1);
+      }
+
+      // Echo: smaller, fainter, shorter-lived.
+      const q = (ripT - born - ECHO) / (PER * 0.8);
+      if (q >= 0 && q < 1) {
+        const e = 1 - (1 - q) * (1 - q) * (1 - q);
+        ring(R * (0.1 + 0.6 * e), lum * 0.55 * Math.min(1, q * 6) * (1 - q) * (1 - q), 0.8);
+      }
+    }
+
+    // Gathering dot: swells over GATHER, then fades as its ring leaves.
+    const c = ripT - k * GAP;
+    const d = c < GATHER
+      ? (1 - Math.cos(Math.PI * c / GATHER)) / 2
+      : Math.max(0, 1 - (c - GATHER) / 0.25);
+    if (d > 0.01) {
+      ctx.globalAlpha = lum * d * 0.18;
+      ctx.beginPath();
+      ctx.arc(x, y, 3 + 6 * d, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = lum * d * 0.55;
+      ctx.beginPath();
+      ctx.arc(x, y, 1 + 1.6 * d, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
