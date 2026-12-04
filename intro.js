@@ -89,11 +89,11 @@
   // the pulse: the word stays still and a lavender light glows up and dims inside its smoke
   // (only inside the letters, like the light in the ghost's heart: nothing glows outside them)
   const GLOW = {
-    smoke: '#c8bdff',   // the letters' smoke at the top of a pulse: soft lavender, as light as the smoke
-    color: '#9883f0',   // the deeper glow along the middle of the strokes (the wand gem's violet)
-    core: 0.75,         // how strong that deeper glow is
-    peak: 0.85,         // the light's strength at the top of a pulse
-    soft: 0.06          // how softly the light's edge follows the letters (in letter heights)
+    edge: '#8a55c2',    // the outer wisps: deep violet, like the shadowed folds of lit smoke
+    glow: '#e9b6f6',    // the light spreading through the smoke: pink-lavender
+    heart: '#fff2ff',   // its heart, along the very middle of the strokes: almost white
+    peak: 0.9,          // the light's strength at the top of a pulse
+    soft: 0.13          // how softly the light's edge follows the letters (in letter heights)
   };
   // the formed words drift, softly (magic, not a dance): a very slow wave runs through each word
   // (letters rise, dip and tilt a touch in turn), and the whole word floats and sways a hair. Sizes in letter heights, times in seconds.
@@ -337,18 +337,20 @@
         x.setTransform(R, 0, 0, R, c.width / 2 - ox * R, c.height / 2);
         wisps(x, L.pts, 0, 0, m.drift, 1);
       }
-      // the letter lit: its own smoke turned soft lavender, deepening to the gem's violet along the
-      // middle of its strokes (a blurred letter drawn with its shadow only; the letter is off-canvas).
-      // Laid over the letter, so it turns lavender instead of brighter / whiter.
+      // the letter lit from within (like smoke with a light inside it): its own smoke, deep violet in its
+      // outer wisps, glowing pale pink-white where the light is, along the middle of its strokes (blurred
+      // letters drawn with their shadow only, the letters themselves off-canvas, kept to the smoke)
       const c = o.L = canvas(lw * R, lh * R), x = c.getContext('2d'), off = c.width * 2;
       x.drawImage(o.A, 0, 0);
       x.globalCompositeOperation = 'source-atop';
-      x.fillStyle = GLOW.smoke; x.fillRect(0, 0, c.width, c.height);
-      x.globalAlpha = GLOW.core;
-      x.shadowColor = GLOW.color; x.shadowBlur = fs * GLOW.soft * R; x.shadowOffsetX = off; x.fillStyle = '#000';
+      x.fillStyle = GLOW.edge; x.fillRect(0, 0, c.width, c.height);
+      x.fillStyle = '#000'; x.shadowOffsetX = off;
       x.setTransform(R * k, 0, 0, R * k, c.width / 2 + (L.cx - ox) * R - off, c.height / 2);
       x.font = font(dFs); x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillText(L.ch, 0, 0); x.fillText(L.ch, 0, 0);                         // twice: a fuller light
+      x.shadowColor = GLOW.glow; x.shadowBlur = fs * GLOW.soft * R;
+      x.fillText(L.ch, 0, 0);                                                // the light spreading through it...
+      x.shadowColor = GLOW.heart; x.shadowBlur = fs * GLOW.soft * 0.6 * R;
+      x.fillText(L.ch, 0, 0);                                                // ...and its bright heart
       return o;
     });
     m.span = Math.max(fs, cen.length > 1 ? cen[cen.length - 1].cx - cen[0].cx : fs);
@@ -446,10 +448,8 @@
           wx.save();
           wx.translate(o.ox, amp * Math.sin(ph));
           wx.rotate(Math.atan(amp * kx * Math.cos(ph)) * MOVE.tilt);
-          wx.globalAlpha = a; wx.drawImage(o.A, -o.w / 2, -o.h / 2, o.w, o.h);
-          if (glow > 0.004) {
-            wx.globalAlpha = glow; wx.drawImage(o.L, -o.w / 2, -o.h / 2, o.w, o.h);
-          }
+          wx.globalAlpha = a; wx.drawImage(o.A, -o.w / 2, -o.h / 2, o.w, o.h);                                // the smoke at rest
+          if (glow > 0.004) { wx.globalAlpha = glow; wx.drawImage(o.L, -o.w / 2, -o.h / 2, o.w, o.h); }   // ...lit from within
           wx.restore();
         }
         wx.restore();
