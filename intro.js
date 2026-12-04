@@ -85,6 +85,7 @@
     { dx: 0.064, dy: 0.012, rot: 10.2, scale: 1 },
     { dx: 0.030, dy: -0.091, rot: -9.4, scale: 2 }      // the last word
   ];
+  const SIZE = 1.25;         // the words' size (the original's × this)
   const FUZZ = 0.9;          // how soft the smoke letters are
   const FONT = '"IM Fell English", "Palatino Linotype", Georgia, serif';
   const font = px => `italic 600 ${px.toFixed(2)}px ${FONT}`;
@@ -242,7 +243,7 @@
   let seq = [];
   function buildWord(w) {
     const t0 = performance.now(), spec = w.spec, i = w.i, text = w.text;
-    const baseFs = Math.min(W, H) * 0.1725, fs = baseFs * spec.scale;
+    const baseFs = Math.min(W, H) * 0.1725 * SIZE, fs = baseFs * spec.scale;
     const normFs = baseFs * Math.pow(spec.scale, 0.55);
     const dens = 1 / Math.pow(Math.max(0.5, spec.scale), 0.45), fuzzA = 1 / Math.pow(FUZZ, 0.52);
 
