@@ -6,7 +6,7 @@
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="a57">
+<meta name="app-version" content="a58">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Add Book</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -259,7 +259,6 @@ body{height:100vh;min-height:0;box-sizing:border-box;overflow:hidden;padding-bot
 <script src="store.js"></script>
 <script src="book-frame.js"></script>
 <script src="cover-photo.js"></script>
-<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id) || document.createElement('input');   // parts not on this page are harmless stand-ins
@@ -501,6 +500,20 @@ async function moveToLibrary(w, b) {
 
 /* ---------- Scanning ---------- */
 let reader = null, scanning = false, lastRead = '', hits = 0;
+// the barcode library (~336 KB) is loaded only when she scans, not every time Add opens
+const ZX_URL = 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js';
+let zxP = null;
+function loadZX() {
+  if (window.ZXing) return Promise.resolve(true);
+  return zxP || (zxP = new Promise(res => {
+    const s = document.createElement('script'); s.src = ZX_URL;
+    s.onload = () => res(!!window.ZXing);
+    s.onerror = () => { zxP = null; s.remove(); res(false); };   // a later tap can try again
+    document.head.appendChild(s);
+  }));
+}
+// …but its file is still saved on the phone soon after Add opens (only downloaded, not run), so scanning works offline
+setTimeout(() => { if (!window.ZXing) fetch(ZX_URL).catch(() => {}); }, 2000);
 // Book barcodes are EAN-13 (978/979 = ISBN) or 12-digit UPC; reject anything that fails its checksum
 function goodCode(t) { const s = String(t).replace(/\D/g, ''); return (s.length === 13 && ean13ok(s)) || (s.length === 12 && ean13ok('0' + s)); }
 function makeReader() {
@@ -558,7 +571,8 @@ function scanFrame() {
 }
 async function startScan() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camFailed('Live camera needs the app opened over https. Try “From a photo”.'); return; }
-  if (!window.ZXing) { camFailed('Scanner library didn’t load — check your connection, or type the ISBN.'); return; }
+  if (!(await loadZX())) { camFailed('Scanner library didn’t load — check your connection, or type the ISBN.'); return; }
+  if ($('s2scan').classList.contains('hidden')) return;   // she left the scan screen while the library loaded
   if (!core) {
     const Z = window.ZXing, hints = new Map();
     hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.UPC_A]);
@@ -594,7 +608,7 @@ async function startScan() {
 $('scanBtn').onclick = () => startScan();
 $('photo').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  reader = reader || makeReader(); if (!reader) return;
+  await loadZX(); reader = reader || makeReader(); if (!reader) return;
   status('Reading barcode from photo…');
   const url = URL.createObjectURL(f);
   try { const res = await reader.decodeFromImageUrl(url); if (!goodCode(res.getText())) throw 0; $('code').value = res.getText(); lookup(res.getText()); }
@@ -614,7 +628,7 @@ if (sugKey) { const i = qp.get('isbn'); if (i && parseCode(i)) { show('s2isbn');
 else if (qp.get('title')) { pending = {}; $('writeForm').reset(); $('wT').value = qp.get('title').slice(0, 200); show('s2write'); setTimeout(() => $('wA').focus(), 50); }
 
 /* ---------- Auto-update ---------- */
-const VERSION = 'a57';
+const VERSION = 'a58';
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 // When the app comes back to the front, check for a newer version and reload into it
 async function checkUpdate() {
