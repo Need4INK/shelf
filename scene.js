@@ -85,6 +85,8 @@ function pal(h){
 
 /* ---------- static scene data ---------- */
 const stars=[];for(let i=0;i<150;i++)stars.push({x:rnd()*W,y:rnd()*330,r:rnd()*1.3+.3,p:rnd()*6.3,s:.6+rnd()*2,g:rnd()<.12});
+// stars are drawn in groups of equal brightness (32 steps): white ones first, then gold ones; colours made once
+const STQ=32,STARB=[],STARC=[];for(let i=0;i<=2*STQ+1;i++){STARB.push([]);const g=i>STQ,a=((g?i-STQ-1:i)/STQ).toFixed(4);STARC.push(g?`rgba(255,215,130,${a})`:`rgba(255,245,225,${a})`)}
 const clouds=[];for(let i=0;i<6;i++){const c={x:rnd()*1100-120,y:40+rnd()*140,v:3+rnd()*5,p:[]};const n=4+(rnd()*4|0);for(let j=0;j<n;j++)c.p.push([j*22-n*11+rnd()*10,rnd()*12-6,18+rnd()*20]);clouds.push(c)}
 /* ---------- weather (forecast from weather.js; drawn here on the same sky canvas, same loop) ---------- */
 // wxV = what is shown now: [cloud cover, gloom, rain, snow, fog, storm] 0..1, eased toward the forecast (wxT)
@@ -404,8 +406,10 @@ const L1=(a,b,k)=>a+(b-a)*Math.min(1,k);
 /* ---------- candle ---------- */
 const DIM=.6,dimL=document.getElementById('dimL'),dimR=document.getElementById('dimR'),dimSL=document.getElementById('dimSL'),dimSR=document.getElementById('dimSR');let dimLv='',dimRv='';
 let lit=0,want=0,smoke=[],override=null,autoPrev=null,pkLit=0,pkWant=0,pkOverride=null;
+let fxDrawn=true;
 function drawFlame(t,dt){
-  fx.clearRect(0,0,FW,FH);
+  if(lit<=.01&&!smoke.length){if(fxDrawn){fx.clearRect(0,0,FW,FH);fxDrawn=false}return 0}   // nothing to show: leave the empty canvas alone
+  fx.clearRect(0,0,FW,FH);fxDrawn=true;
   for(const s of smoke){s.y-=dt*18;s.x+=Math.sin(t*2+s.p)*dt*8;s.a-=dt*.28;s.r+=dt*5}
   smoke=smoke.filter(s=>s.a>0);
   for(const s of smoke){const g=fx.createRadialGradient(s.x,s.y,0,s.x,s.y,s.r);g.addColorStop(0,`rgba(200,190,210,${s.a*.35})`);g.addColorStop(1,'rgba(200,190,210,0)');fx.fillStyle=g;fx.beginPath();fx.arc(s.x,s.y,s.r,0,7);fx.fill()}
@@ -644,7 +648,7 @@ function drawMouth(t){
 const bpC=document.getElementById('bpC'),bp=bpC.getContext('2d'),faceGlow=document.getElementById('faceGlow');
 const EYE=[[197.5,163.5],[270,166.5]],CHEEK=[[180,177],[281,183]],HPIV=[190,150],BUCKLE=[218,80];
 let bk={hop:-1,startle:-1,blush:9,wink:-1,winkEye:0,nextWink:5+Math.random()*6,glint:-1,nextGlint:3,eyeO:0,look:[0,0]};
-let wandTip=null;
+let wandTip=null,bpDrawn=true;
 function bpFrame(dt,t){
   bk.hop>=0&&(bk.hop+=dt);bk.startle>=0&&(bk.startle+=dt);bk.blush+=dt;bk.wink>=0&&(bk.wink+=dt);bk.glint>=0&&(bk.glint+=dt);
   if(bk.hop>=0&&bk.hop>1.2)bk.hop=-1;if(bk.startle>=0&&bk.startle>1.6)bk.startle=-1;
@@ -658,9 +662,12 @@ function bpFrame(dt,t){
   bk.eyeO+=(target-bk.eyeO)*Math.min(1,dt*14);bk.look[0]+=(look[0]-bk.look[0])*Math.min(1,dt*10);bk.look[1]+=(look[1]-bk.look[1])*Math.min(1,dt*10);
   if(t>bk.nextGlint&&bk.glint<0){bk.glint=0;bk.nextGlint=t+5+Math.random()*5}
   // ---- draw ----
+  const bl=bk.blush<1.4?.55*Math.sin(Math.PI*Math.min(1,bk.blush/1.4)):0;
+  const need=bl>.01||bk.eyeO>=.03||wo>=.03||bk.glint>=0;      // anything to show this frame?
+  if(!need&&!bpDrawn)return;                                   // eyes closed and already wiped: leave it alone
+  bpDrawn=need;
   bp.setTransform(2,0,0,2,0,0);bp.clearRect(0,0,360,260);
   // blush
-  const bl=bk.blush<1.4?.55*Math.sin(Math.PI*Math.min(1,bk.blush/1.4)):0;
   if(bl>.01)for(const [x,y] of CHEEK){const g=bp.createRadialGradient(x,y,0,x,y,17);g.addColorStop(0,`rgba(255,70,90,${bl})`);g.addColorStop(1,'rgba(255,70,90,0)');bp.fillStyle=g;bp.beginPath();bp.arc(x,y,17,0,7);bp.fill()}
   // eyes: dark and glossy with sparkles
   for(let i=0;i<2;i++){const o=Math.max(bk.eyeO,i===bk.winkEye?wo:0);if(o<.03)continue;
@@ -798,10 +805,14 @@ function draw(){
   useLayer(c,skyL,s0+s1,x=>{const q=x.createLinearGradient(0,0,0,330);q.addColorStop(0,s0);q.addColorStop(1,s1);x.fillStyle=q;x.fillRect(0,-SKYX,W,H+SKYX)});
   let g;
   // stars
-  if(night>0)for(const s of stars){const a=night*(.45+.55*Math.sin(t*s.s+s.p));if(a<=0)continue;
-    c.fillStyle=s.g?`rgba(255,215,130,${a})`:`rgba(255,245,225,${a*.85})`;
-    if(s.g){const r=s.r*2.6;c.beginPath();c.moveTo(s.x,s.y-r);c.lineTo(s.x+r*.25,s.y);c.lineTo(s.x,s.y+r);c.lineTo(s.x-r*.25,s.y);c.closePath();c.moveTo(s.x-r,s.y);c.lineTo(s.x,s.y+r*.25);c.lineTo(s.x+r,s.y);c.lineTo(s.x,s.y-r*.25);c.fill()}
-    else{c.fillRect(s.x,s.y,s.r,s.r)}}
+  if(night>0){for(const b of STARB)b.length=0;
+    for(const s of stars){const a=night*(.45+.55*Math.sin(t*s.s+s.p));if(a<=0)continue;
+      const q=Math.round((s.g?a:a*.85)*STQ);if(q>0)STARB[(s.g?STQ+1:0)+q].push(s)}
+    for(let i=0;i<STARB.length;i++){const B=STARB[i];if(!B.length)continue;
+      c.fillStyle=STARC[i];c.beginPath();
+      for(const s of B)if(s.g){const r=s.r*2.6;c.moveTo(s.x,s.y-r);c.lineTo(s.x+r*.25,s.y);c.lineTo(s.x,s.y+r);c.lineTo(s.x-r*.25,s.y);c.closePath();c.moveTo(s.x-r,s.y);c.lineTo(s.x,s.y+r*.25);c.lineTo(s.x+r,s.y);c.lineTo(s.x,s.y-r*.25);c.closePath()}
+        else c.rect(s.x,s.y,s.r,s.r);
+      c.fill()}}
   // sun & moon on an arc; x 200→880, peak above the castle
   const sp=(vh-6.5)/12,mp=((vh+5.5)%24)/12;
   if(sp>-.1&&sp<1.1)drawSun(c,200+680*sp,320-248*Math.sin(Math.PI*clamp(sp,-.1,1.1)),ss(-.08,.02,alt),warm,t);

@@ -8,6 +8,9 @@
   let W=0,H=0,D=1,bh=0,bx=0,bw=0;               // so letters drifting outward are never cut off
   // glowing letter pictures, made once
   const SPR=new Map(),B=22;
+  // only the area drawn last frame is wiped (the rest is already empty): X/Y this frame's area, P/Q last frame's
+  let X0=0,Y0=0,X1=0,Y1=0,P0=0,Q0=0,P1=1e9,Q1=1e9;
+  const mark=(x,y,r)=>{if(x-r<X0)X0=x-r;if(y-r<Y0)Y0=y-r;if(x+r>X1)X1=x+r;if(y+r>Y1)Y1=y+r};
   function sprite(ch){let s=SPR.get(ch);if(s)return s;
     const o=document.createElement('canvas'),n=Math.ceil(B*2*D);o.width=o.height=n;const x=o.getContext('2d');x.scale(D,D);
     x.font=`italic ${B}px "IM Fell English",Georgia,serif`;x.textAlign='center';x.textBaseline='middle';
@@ -15,7 +18,7 @@
     SPR.set(ch,o);return o}
   function size(){const r=book.getBoundingClientRect();if(!r.width)return;D=Math.min(devicePixelRatio||1,3);
     bw=r.width;bh=bw*213/900;H=bh*(1+UP);cv.style.height=H+'px';const cr=cv.getBoundingClientRect();W=cr.width;bx=r.left-cr.left;
-    cv.width=Math.round(W*D);cv.height=Math.round(H*D);c.setTransform(D,0,0,D,0,0);SPR.clear()}
+    cv.width=Math.round(W*D);cv.height=Math.round(H*D);c.setTransform(D,0,0,D,0,0);SPR.clear();P0=Q0=0;P1=Q1=1e9}
   size();addEventListener('resize',size);book.addEventListener('load',size);
   if(document.fonts)document.fonts.ready.then(()=>SPR.clear());
   const tf=y=>Math.max(0,Math.min(1,(y-14)/(H*.3)));   // letters melt away before the canvas top, never cut off
@@ -48,7 +51,7 @@
       // the eye-catcher: as the word lines up, a warm shimmer runs once along it, left to right
       const g=Math.exp(-((((t-q.T)-.1-q.i*.09)/.42)**2));
       const al=Math.min(1,Math.min(1,t/.5)*(1-k)**1.3+.55*g);if(al<=.01)continue;
-      const w=B*2*SZ*(1+k*.45+.08*g);c.save();c.translate(x,y);const f=tf(y);
+      const w=B*2*SZ*(1+k*.45+.08*g);mark(x,y,w*.75);c.save();c.translate(x,y);const f=tf(y);
       if(g>.02){c.globalAlpha=.5*g*f;c.drawImage(HALO,-w*.75,-w*.75,w*1.5,w*1.5)}
       c.rotate(r);c.globalAlpha=al*f;c.drawImage(sprite(q.ch),-w/2,-w/2,w,w);
       if(g>.02){c.globalAlpha=.6*g*f;c.drawImage(sprite(q.ch),-w/2,-w/2,w,w)}c.restore()}}
@@ -72,18 +75,18 @@
   addEventListener('pagehide',()=>{try{sessionStorage.setItem('bookmagic',JSON.stringify({t:Date.now(),boost,acc,P:P.map(p=>({...p,x:p.x-bx-bw/2,y:p.y-H}))}))}catch(e){}});
   function frame(now){if(!run)return;
     const dt=Math.min(.05,(now-last)/1000);last=now;boost*=Math.exp(-dt*.9);acc+=dt*6*(1+boost*4);while(acc>1){acc--;spawn()}
-    c.clearRect(0,0,W,H);c.globalCompositeOperation='lighter';
+    c.clearRect(P0-2,Q0-2,P1-P0+4,Q1-Q0+4);X0=Y0=1e9;X1=Y1=-1e9;c.globalCompositeOperation='lighter';
     // soft warm light over the open pages, breathing slowly
     const gx=bx+bw*.5,gy=H-bh*.55,gr=bh*(1.25+.1*Math.sin(Date.now()/900)+.35*boost);
     const g=c.createRadialGradient(gx,gy,0,gx,gy,gr);g.addColorStop(0,`rgba(255,220,150,${.6+.35*boost})`);g.addColorStop(.35,`rgba(255,170,80,${.2+.2*boost})`);g.addColorStop(1,'rgba(255,150,60,0)');
-    c.globalAlpha=1;c.fillStyle=g;c.fillRect(gx-gr,gy-gr,gr*2,gr*2);
+    c.globalAlpha=1;c.fillStyle=g;c.fillRect(gx-gr,gy-gr,gr*2,gr*2);mark(gx,gy,gr);
     for(let i=P.length-1;i>=0;i--){const p=P[i];if(!move(p,dt)){P.splice(i,1);continue}
       const k=p.t/p.life;
       const al=Math.min(1,p.t/.5)*(1-k)**1.3*tf(p.y);if(al<=.01)continue;   // gentle appear, slow fade
-      const sp=sprite(p.ch),z=p.s*(1+k*.45),w=B*2*z;
+      const sp=sprite(p.ch),z=p.s*(1+k*.45),w=B*2*z;mark(p.x,p.y,w*.75);
       c.globalAlpha=al;c.save();c.translate(p.x,p.y);c.rotate(p.r);c.drawImage(sp,-w/2,-w/2,w,w);c.restore()}
     drawWord();
-    c.globalCompositeOperation='source-over';requestAnimationFrame(frame)}
+    P0=X0;Q0=Y0;P1=X1;Q1=Y1;c.globalCompositeOperation='source-over';requestAnimationFrame(frame)}
   requestAnimationFrame(frame);
   document.addEventListener('visibilitychange',()=>{run=!document.hidden;if(run){last=performance.now();requestAnimationFrame(frame)}});
 })();

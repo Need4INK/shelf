@@ -22,8 +22,8 @@ html.back #stage,html.intro-on #stage{transition:none}   /* coming back to Home:
 #bigPkHit{left:150px;top:25px;width:270px;height:190px;cursor:pointer;z-index:2}
 #catC{left:548px!important;top:176px!important;width:264px;height:108px;pointer-events:none;transform-origin:132px 104px}
 #flame{width:150px;height:170px;left:-15px;top:80px}
-#glow{top:-300px!important;width:852px;height:1200px;pointer-events:none;mix-blend-mode:screen;opacity:0;
- background:radial-gradient(circle at 60px 532px,rgba(255,200,120,.85) 0,rgba(255,155,60,.45) 70px,rgba(255,125,40,.2) 200px,rgba(255,100,30,.07) 360px,transparent 500px)}
+#glow{top:-268px!important;width:560px;height:1000px;pointer-events:none;mix-blend-mode:screen;opacity:0;
+ background:radial-gradient(circle at 60px 500px,rgba(255,200,120,.85) 0,rgba(255,155,60,.45) 70px,rgba(255,125,40,.2) 200px,rgba(255,100,30,.07) 360px,transparent 500px)}
 #catHit{left:575px;top:192px;width:225px;height:88px;cursor:pointer;z-index:2}
 #pumpkinHit{left:700px;top:305px;width:135px;height:135px;cursor:pointer;z-index:2}
 #candleHit{left:0;top:150px;width:120px;height:200px;cursor:pointer;z-index:2}
