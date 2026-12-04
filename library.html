@@ -5,7 +5,7 @@
 <script>if(top!==self){try{if(/frame\.html$/.test(parent.location.pathname))document.documentElement.style.cssText+=';--sat:47px;--sab:34px'}catch(e){}}else if(Math.min(screen.width,screen.height)>=600)location.replace('frame.html#'+encodeURIComponent((location.pathname.split('/').pop()||'index.html')+location.search+location.hash))</script>   <!-- iPad/laptop: shown inside an iPhone-sized screen, see frame.html -->
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="library-50">
+<meta name="app-version" content="library-51">
 <script>if(/^#perf/.test(location.hash))document.write('<script src="perf.js"><\/script>')</script>   <!-- hidden measuring mode, see perf.js -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -198,7 +198,9 @@ sizeBooks(); addEventListener('resize', sizeBooks);
 if (window.ResizeObserver) { const ro = new ResizeObserver(() => sizeBooks()); ro.observe($('hdr')); ro.observe(document.body, { box: 'border-box' }); ro.observe(document.getElementById('tabbar'), { box: 'border-box' }); }
 if (document.fonts) document.fonts.ready.then(sizeBooks);
 [150, 500, 1200].forEach(ms => setTimeout(sizeBooks, ms)); addEventListener('pageshow', sizeBooks);
-const load = () => Store.all().then(a => { books = a; render(); });
+// the light list (no descriptions, notes…); a book whose cover is still being found gets its full record, which resume() needs
+const load = () => Store.list().then(a => Promise.all(a.map(b => Store.finding(b.id) ? Store.get(b.id).then(f => f || b, () => b) : b)))
+  .then(a => { books = a; render(); });
 load(); Store.onChange(load);
 // back from a Book page (kept in memory): it may have been changed or removed; Undo puts a book back
 addEventListener('pageshow', e => { if (e.persisted) load(); }); addEventListener('shelf-undo', load);
