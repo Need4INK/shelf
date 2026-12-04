@@ -545,7 +545,9 @@
       if (q >= 1) { finish(); return; }
       const e = q * q * (3 - 2 * q);           // eases in and out: starts from rest, settles softly
       mistClear(e, endPuffs);
-      stripColour(Math.pow(1 - e, 2), sky || (sky = skyTop()));
+      // Home is showing now, and each change of the page colour makes the phone repaint it: so the strip
+      // follows the mist in 5 steps (20% each) instead of ~40 small ones (home-233 #introperf: 13 late frames)
+      stripColour(Math.ceil(Math.pow(1 - e, 2) * 5) / 5, sky || (sky = skyTop()));
     }
     raf = requestAnimationFrame(frame);
   }
