@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- iPad / laptop: shows the app inside an iPhone-sized screen (390×844, iPhone 12), so every page lays out
+     exactly as on the phone. Pages send big screens here (see the first <script> in each page). -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0e0416">
+<title>Shelf</title>
+<style>
+html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 40%,#2a1238,#0e0416 70%);overflow:hidden}
+#ph{position:absolute;left:50%;top:50%;width:390px;height:844px;border:0;border-radius:46px;background:#0e0416;
+ transform:translate(-50%,-50%) scale(var(--s,1));box-shadow:0 0 0 10px #1a0f22,0 0 0 11px #3a2a46,0 24px 70px rgba(0,0,0,.7)}
+</style>
+</head>
+<body>
+<iframe id="ph" title="Shelf" allow="camera; clipboard-read; clipboard-write; fullscreen"></iframe>
+<script>
+const f = document.getElementById('ph');
+let u = decodeURIComponent(location.hash.slice(1)) || 'index.html';
+if (!/^[\w-]+\.html([?#]|$)/.test(u)) u = 'index.html';            // only our own pages
+f.src = u;
+const fit = () => f.style.setProperty('--s', Math.min((innerWidth - 40) / 410, (innerHeight - 40) / 864));
+fit(); addEventListener('resize', fit);
+// keep the address on the page being shown, so a reload comes back to it
+f.addEventListener('load', () => { try {
+  const l = f.contentWindow.location;
+  history.replaceState(null, '', '#' + encodeURIComponent(l.pathname.split('/').pop() + l.search + l.hash));
+} catch (e) {} });
+</script>
+</body>
+</html>

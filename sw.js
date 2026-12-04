@@ -11,7 +11,7 @@ const ASSET = /\.(png|jpe?g|webp|gif|svg|woff2?)$/i;
 // instantly and works offline from the start. Only files not saved yet are fetched (updates are left to
 // refreshArt/dropCode), and one failed download never blocks the rest.
 const FILES = [
-  './', 'index.html', 'library.html', 'search.html', 'add.html', 'book.html', 'backup.html',
+  './', 'index.html', 'library.html', 'search.html', 'add.html', 'book.html', 'backup.html', 'frame.html',
   'book-frame.css', 'home.css',
   'bookmagic.js', 'book-frame.js', 'cover-photo.js', 'fairies.js', 'home.js', 'homefx.js', 'intro.js',
   'nudge.js', 'safety.js', 'scene.js', 'store.js', 'undo.js', 'weather.js', 'zip.js',
