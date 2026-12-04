@@ -224,16 +224,18 @@ const skyL=layer(-1e9),farL=layer(Math.min(170,...far.map(p=>p[1]))-2);
    the same order they used to be drawn in. They are redrawn only when they change (castle: colours, or its window
    lights at night; hills: colours; weather: while there is any), and the phone stacks them on screen for free.
    Each covers only its own area, lined up with the sky canvas's pixels, so the picture is the same as before. */
-function band(id,x0,y0,x1,y1){const cv=document.createElement('canvas');cv.id=id;cv.style.pointerEvents='none';return{cv,ctx:cv.getContext('2d'),x0,y0,x1,y1,gen:-1,key:null,on:false}}
+function band(id,x0,y0,x1,y1,res=1){const cv=document.createElement('canvas');cv.id=id;cv.style.pointerEvents='none';return{cv,ctx:cv.getContext('2d'),x0,y0,x1,y1,res,gen:-1,key:null,on:false}}
 function fitBand(B){   // (re)size to the sky's pixel grid after every re-fit; true when it was (re)made
   if(B.gen===skyGen)return false;B.gen=skyGen;B.key=null;B.on=true;
-  const d=skyD,y0=B.y0==='top'?-SKYX:B.y0,px0=Math.floor(B.x0*d),py0=Math.floor((y0+SKYX)*d),px1=Math.ceil(B.x1*d),py1=Math.ceil((B.y1+SKYX)*d),st=B.cv.style;
+  const d=skyD*B.res,y0=B.y0==='top'?-SKYX:B.y0,px0=Math.floor(B.x0*d),py0=Math.floor((y0+SKYX)*d),px1=Math.ceil(B.x1*d),py1=Math.ceil((B.y1+SKYX)*d),st=B.cv.style;
   B.cv.width=Math.max(1,px1-px0);B.cv.height=Math.max(1,py1-py0);
   st.left=px0/d+'px';st.top=(py0/d-SKYX)+'px';st.width=(px1-px0)/d+'px';st.height=(py1-py0)/d+'px';
   B.ctx.setTransform(d,0,0,d,-px0,SKYX*d-py0);return true}
 function wipe(B){const x=B.ctx;x.save();x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,B.cv.width,B.cv.height);x.restore()}
-const castleB=band('skyCastle',CX-6,CY-2,CX+CW+6,CY+CH+2),hillB=band('skyHills',0,Math.min(...mid.map(p=>p[1]))-16,W,H),frontB=band('skyFront',0,'top',W,H);   // 'top': from the very top of the sky (above the notch too)
-sky.after(castleB.cv,hillB.cv,frontB.cv);
+const castleB=band('skyCastle',CX-6,CY-2,CX+CW+6,CY+CH+2),hillB=band('skyHills',0,Math.min(...mid.map(p=>p[1]))-16,W,H),frontB=band('skyMist',0,'top',W,H,1/3),fallB=band('skyFall',0,'top',W,H);   // 'top': from the very top of the sky (above the notch too)
+// mist and fog are soft blurs: drawn at a third of the resolution (a ninth of the pixels), they look the same scaled up.
+// Rain and snow have crisp lines, so they keep full resolution on a canvas of their own, used only while it falls.
+sky.after(castleB.cv,hillB.cv,frontB.cv,fallB.cv);
 /* ---------- drawing ---------- */
 function smoothRidge(c,pts,base){c.beginPath();c.moveTo(pts[0][0],base);c.lineTo(pts[0][0],pts[0][1]);
   for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];c.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2)}
@@ -866,11 +868,13 @@ function draw(){
   if(ready(cShape))drawCastleImg(castleB.ctx,P,day,night,warm,t);
   else{fitBand(castleB);wipe(castleB);castleLit=true;drawCastle(castleB.ctx,P,day*(.5+.5*warm)+.15,night,t)}   // until the picture loads: the drawn castle, every frame
   drawHills(hillB.ctx,P,t,day);
-  // front weather (mist, fog, rain, snow): its own canvas, drawn while there is any, wiped once when it ends
-  const fNeed=wxV[4]>.01||Math.round(wxDrops.length*wxV[2])>0||Math.round(wxFlakes.length*wxV[3])>0;
-  if(fitBand(frontB)||fNeed||frontB.on){const fc=frontB.ctx;wipe(frontB);frontB.on=fNeed;
-    if(fNeed){if(wxV[4]>.01){g=fc.createLinearGradient(0,60,0,290);g.addColorStop(0,rgb(wxFogC,.1*wxV[4]));g.addColorStop(1,rgb(wxFogC,.5*wxV[4]));fc.fillStyle=g;fc.fillRect(0,60,W,H-60)}   // mist in front of the castle too
-      wxFogBanks(fc,false,t,dt);wxFall(fc,dt,night)}}
+  // front weather: mist and fog on one canvas, rain and snow on another; each drawn while there is any, wiped once when it ends
+  const mNeed=wxV[4]>.01;
+  if(fitBand(frontB)||mNeed||frontB.on){const fc=frontB.ctx;wipe(frontB);frontB.on=mNeed;
+    if(mNeed){g=fc.createLinearGradient(0,60,0,290);g.addColorStop(0,rgb(wxFogC,.1*wxV[4]));g.addColorStop(1,rgb(wxFogC,.5*wxV[4]));fc.fillStyle=g;fc.fillRect(0,60,W,H-60);   // mist in front of the castle too
+      wxFogBanks(fc,false,t,dt)}}
+  const rNeed=Math.round(wxDrops.length*wxV[2])>0||Math.round(wxFlakes.length*wxV[3])>0;
+  if(fitBand(fallB)||rNeed||fallB.on){wipe(fallB);fallB.on=rNeed;if(rNeed)wxFall(fallB.ctx,dt,night)}
   // candle
   const auto=alt<.06?1:0;
   if(auto!==autoPrev){override=null;pkOverride=null;autoPrev=auto} // a manual choice lasts until the next sunset or sunrise
