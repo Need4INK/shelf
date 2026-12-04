@@ -95,7 +95,8 @@ const booksP=loadBooks();if(window.__ip){__ip.mark('home.js runs');booksP.then((
 Store.onChange(loadBooks);{const ti=document.querySelector('#tabbar img');if(ti&&!ti.complete)ti.addEventListener('load',layoutCards);}layoutCards();if(document.fonts)document.fonts.ready.then(()=>{renderGenres();renderLatest();renderWish()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)backHome()});
 
-/* ---------- show Home only when it's ready: pictures decoded, fonts, books (max 2.5 s) ---------- */
+/* ---------- show Home only when it's ready: pictures decoded, fonts, books (max 2.5 s; 15 s while the intro plays,
+   so a first open on a slow connection keeps the closing mist up until the art is really in) ---------- */
 (function(){
   const urls=new Set(PICS.map(i=>i.src)),re=/url\(\s*['"]?([^'")]+)['"]?\s*\)/g;
   const add=t=>{let m;re.lastIndex=0;while((m=re.exec(t)))if(m[1].includes('img/'))urls.add(new URL(m[1],location.href).href)};
@@ -107,7 +108,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)backHome()
   const pics=[imgs.reduce((p,i)=>p.then(()=>(i.decode?i.decode():new Promise(r=>{if(i.complete)r();else i.onload=i.onerror=r})).catch(()=>{}).then(()=>{window.__ip&&__ip.mark('picture ready: '+i.src.split('/').pop())})),Promise.resolve())];
   const fonts=document.fonts?document.fonts.ready.catch(()=>{}):null;
   const show=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.add('ready')));
-  Promise.race([Promise.all([...pics,fonts,booksP.catch(()=>{})]),new Promise(r=>setTimeout(r,2500))]).then(show);
+  Promise.race([Promise.all([...pics,fonts,booksP.catch(()=>{})]),new Promise(r=>setTimeout(r,document.documentElement.classList.contains('spell-on')?15000:2500))]).then(show);
 })();
 
 /* ---------- banner: a random magical saying (her list of 300, quotes.json) ---------- */
@@ -143,7 +144,7 @@ if(document.fonts)document.fonts.ready.then(()=>{const q=document.getElementById
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)showQuote()});
 
 /* ---------- offline + auto-update ---------- */
-const APP_VERSION='home-221';
+const APP_VERSION='home-222';
 // fetch fresh copies of the saved pictures in the background; a picture is swapped only once its new copy
 // has fully arrived, and unchanged ones are left alone (the server answers 'not changed' cheaply).
 // Resolves true if any picture actually changed.

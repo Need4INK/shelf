@@ -1,53 +1,35 @@
-/* Bibbidi Bobbidi Boo — Moonlit Mist & Smoke-Word Intro
-   Uses existing app markup, CSS classes and intro.txt.
-   The final word waits for html.ready before dissolving.
-*/
+/* Shelf launch intro (rebuilt from scratch Dec 2026; the old one is intro-old.js, unused).
+   The lavender mist (same as the launch image) clears and the first word forms as it fades.
+   Each word pulses until a tap anywhere; the tap bursts it in a poof and the next word forms.
+   The last word's poof grows into a full-screen mist, which clears over Home once Home is ready.
+   Words come from intro.txt.
+
+   Built to be cheap on the phone:
+   - every soft shape (mist puffs, smoke wisps, glows, each finished word) is drawn into small
+     pictures once, before it is needed; a frame only places and fades them;
+   - a waiting word is 2 ready pictures cross-faded (living smoke) + its glow, not hundreds of wisps;
+   - the mist has its own half-resolution canvas, drawn only while it moves;
+   - the words canvas wipes only the area drawn last frame;
+   - Home stays hidden (not combined into the screen) until the closing mist covers everything.
+   All timings are in CFG. */
 (function () {
   'use strict';
 
-  const ov = document.getElementById('intro');
   const root = document.documentElement;
+  const ov = document.getElementById('intro');
+  if (!ov) return;
 
-  let destroyed = false;
-  let raf = 0;
-
-  // Public API: call ready() when the app is ready.
-  window.BibbidiIntro = {
-    ready() {
-      root.classList.add('ready');
-    },
-
-    destroy() {
-      if (destroyed) return;
-      destroyed = true;
-
-      if (raf) cancelAnimationFrame(raf);
-      removeEventListener('resize', size);
-
-      if (ov) ov.remove();
-
-      root.classList.remove('intro-on');
-      root.style.removeProperty('background');
-
-      if (document.body) {
-        document.body.style.removeProperty('background');
-      }
-    }
-  };
-
-  /* ---------- Hidden measuring mode: open index.html#introperf in a new Safari tab.
-     Records every frame and what else happened, then shows a report. Off otherwise. ---------- */
+  /* ---------- Hidden measuring mode: index.html#introperf in a new Safari tab.
+     Records every frame and what happened, then shows a report to Copy into chat. ---------- */
   const ip = location.hash === '#introperf' ? (window.__ip = {
     f: [], m: [],
     mark(l, t) { this.m.push([t == null ? performance.now() : t, l]); }
   }) : null;
-
   if (ip) {
     ip.mark('intro.js runs');
     document.addEventListener('DOMContentLoaded', () => ip.mark('all page scripts done (DOMContentLoaded)'));
     addEventListener('load', () => ip.mark('page load event'));
   }
-
   function perfReport() {
     const f = ip.f, gaps = [];
     for (let i = 1; i < f.length; i++) gaps.push(f[i] - f[i - 1]);
@@ -55,7 +37,7 @@
     const lim = Math.max(med * 1.6, 20);
     const s = v => (v / 1000).toFixed(2) + ' s';
     const out = [
-      `Shelf intro perf — ${navigator.userAgent.match(/OS [\d_]+/) || ''}, ${screen.width}x${screen.height}`,
+      `Shelf intro perf (new intro) — ${navigator.userAgent.match(/OS [\d_]+/) || ''}, ${screen.width}x${screen.height}`,
       `frames ${f.length}, usual frame ${med.toFixed(1)} ms, slow = over ${lim.toFixed(0)} ms`,
       `first frame at ${s(f[0] || 0)}`, '', 'SLOW FRAMES (when · how long · what happened just before):'
     ];
@@ -80,1142 +62,458 @@
     document.body.appendChild(d);
   }
 
-  function buildTimed(it) {
-    const t = performance.now();
-    it.m = buildWordModel(it.w, it.i, it.spec);
-    if (ip) ip.mark(`built word "${it.w}" (${(performance.now() - t).toFixed(0)} ms)`, t);
-  }
+  /* ---------- once per app opening (the page adds html.spell-on when it should play) ---------- */
+  if (!root.classList.contains('spell-on')) { ov.remove(); return; }
+  try { sessionStorage.setItem('intro.shown', '1'); } catch (e) {}
 
-  if (!ov) return;
-
-  let seen = false;
-
-  try {
-    seen = sessionStorage.getItem('intro.shown') === '1';
-    sessionStorage.setItem('intro.shown', '1');
-  } catch (e) {}
-
-  if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    ov.remove();
-    root.classList.remove('intro-on');
-    return;
-  }
-
-  root.classList.add('intro-on');
-
+  /* ---------- settings ---------- */
   const CFG = {
-    mistClearDur: 3.9,
-    wispFuzz: 0.90,
-
-    words: [
-      { start: 1.5, grow: 0.3, hold: 0.1, fade: 1.0 },
-      { start: 2.5, grow: 0.3, hold: 0.1, fade: 1.0 }
-    ],
-
-    last: {
-      gap: 0.9,
-      grow: 0.3,
-      hold: 0.45,   // Boo stays readable a moment before it dissolves
-      fade: 1.0     // its poof unfolds over the whole cover phase
-    },
-
-    // Ending: Boo's poof grows into the full-screen mist (cover),
-    // the mist rests (settle), then clears over Home (clear).
-    end: {
-      cover: 1.0,
-      settle: 0,
-      clear: 2.1
-    }
+    mistClear: 3.9,   // opening mist clears (s)
+    firstWord: 1.5,   // word 1 starts forming, while the mist fades
+    form: 0.3,        // a word gathers out of scattered smoke
+    pulseAfter: 0.4,  // then, after this pause, it starts to pulse (inviting a tap)
+    pulsePer: 1.3,    // one pulse
+    pulseGrow: 6,     // the pulse gets a little stronger over this many seconds of waiting
+    poof: 0.9,        // a tapped word bursts
+    nextAfter: 0.25,  // the next word starts forming this long after the tap
+    cover: 1.0,       // the last word's poof grows into the full-screen mist
+    clear: 2.1        // that mist clears over Home
   };
-
+  // where each word sits (fraction of the screen from the centre), its tilt and size
   const LAYOUT = [
-    {
-      dx: -0.013,
-      dy: -0.128,
-      rot: -12.1 * Math.PI / 180,
-      scale: 1
-    },
-    {
-      dx: 0.064,
-      dy: 0.012,
-      rot: 10.2 * Math.PI / 180,
-      scale: 1
-    },
-    {
-      dx: 0.030,
-      dy: -0.091,
-      rot: -9.4 * Math.PI / 180,
-      scale: 2
-    }
+    { dx: -0.013, dy: -0.128, rot: -12.1, scale: 1 },
+    { dx: 0.064, dy: 0.012, rot: 10.2, scale: 1 },
+    { dx: 0.030, dy: -0.091, rot: -9.4, scale: 2 }      // the last word
   ];
-
-  const FONT =
-    'IntroFell, "Palatino Linotype", "Book Antiqua", Georgia, serif';
-
+  const FUZZ = 0.9;          // how soft the smoke letters are
+  const GROWN = 1.14;        // a formed word's size (it gathers from 0.82 of this)
+  const FONT = '"IM Fell English", "Palatino Linotype", Georgia, serif';
+  const font = px => `italic 600 ${px.toFixed(2)}px ${FONT}`;
   const SLOW = location.hash === '#slowintro' ? 6 : 1;
 
-  // Intro clock speed (1 = original timing, about 7.9 s with the ending).
-  const SPEED = 1;
-
-  const cv = ov.querySelector('canvas');
-  if (!cv) {
-    ov.remove();
-    root.classList.remove('intro-on');
-    return;
-  }
-
-  const ctx = cv.getContext('2d');
-
-  let W = 1;
-  let H = 1;
-  let DPR = 1;
-
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-
-  const sm = (a, b, v) => {
-    const x = clamp((v - a) / Math.max(0.0001, b - a), 0, 1);
-    return x * x * (3 - 2 * x);
-  };
-
-  function mulberry32(seed) {
+  const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+  const sm = (a, b, v) => { const x = clamp((v - a) / Math.max(1e-4, b - a), 0, 1); return x * x * (3 - 2 * x); };
+  function rng(seed) {
     let a = seed >>> 0;
-
-    return function () {
-      a |= 0;
+    return () => {
       a = (a + 0x6D2B79F5) | 0;
-
       let t = Math.imul(a ^ (a >>> 15), 1 | a);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
+  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
 
-  /* ---------- Opening mist ---------- */
+  /* ---------- canvases ---------- */
+  const mc = ov.querySelector('#imist'), mx = mc.getContext('2d');      // mist, half resolution
+  const wc = ov.querySelector('#iwords'), wx = wc.getContext('2d');     // words
+  const M = 0.5;                                                       // mist pixels per screen point
+  let W = 1, H = 1, R = 1, gradC = null, puffs = null;
 
-  const mg = document.createElement('canvas');
-  const gx = mg.getContext('2d');
-
-  let puffs = null;
-  let spr = null;
-  let mistDone = false;
-
-  function mistGrad(x, w, h) {
-    const g = x.createRadialGradient(0, 0, 0, 0, 0, 1);
-
-    g.addColorStop(0, '#faf7ff');
-    g.addColorStop(1, '#beb0dc');
-
-    x.save();
-    x.translate(w / 2, h * 0.46);
-    x.scale(w * 0.526, h * 0.957);
-    x.fillStyle = g;
-    x.fillRect(-2, -2, 4, 4);
-    x.restore();
-  }
-
-  function makeSprites() {
-    return [0, 1, 2, 3].map(() => {
-      const s = document.createElement('canvas');
-      const x = s.getContext('2d');
-
-      s.width = s.height = 128;
-
-      for (let i = 0; i < 16; i++) {
-        const a = Math.random() * 6.28;
-        const d = Math.sqrt(Math.random()) * 36;
-
-        const cx = 64 + Math.cos(a) * d;
-        const cy = 64 + Math.sin(a) * d * 0.8;
-        const r = 10 + Math.random() * 16;
-
-        const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
-
-        g.addColorStop(0, 'rgba(255,255,255,.3)');
-        g.addColorStop(0.6, 'rgba(255,255,255,.2)');
-        g.addColorStop(1, 'rgba(255,255,255,0)');
-
-        x.fillStyle = g;
-        x.fillRect(0, 0, 128, 128);
-      }
-
-      return s;
-    });
-  }
-
-  function makePuffs() {
-    const P = [];
-    const cols = 7;
-    const rows = Math.ceil(cols * H / W) + 1;
-    const cw = W / (cols - 1);
-    const ch = H / (rows - 1);
-
-    for (let j = 0; j < rows; j++) {
-      for (let i = 0; i < cols; i++) {
-        const x = (i + (Math.random() - 0.5) * 0.8) * cw;
-        const y = (j + (Math.random() - 0.5) * 0.8) * ch;
-
-        const dx = x - W / 2;
-        const dy = y - H * 0.46;
-        const L = Math.hypot(dx, dy) + 1;
-
-        P.push({
-          x,
-          y,
-          ux: dx / L,
-          uy: dy / L,
-          L,
-          s: spr[P.length % 4],
-          r: W * (0.17 + Math.random() * 0.15),
-          rot: Math.random() * 6.28,
-          spin: (Math.random() - 0.5) * 1.4,
-          ph: Math.random() * 6.28,
-          go: Math.min(1, L / (H * 0.5)) * 0.28 + Math.random() * 0.1,
-          sp: 0.55 + Math.random() * 0.6
-        });
-      }
+  /* ---------- pictures drawn once ---------- */
+  // soft white puffs (mist); tinted lavender copies for the poofs
+  const mistSpr = [0, 1, 2, 3].map(() => {
+    const s = canvas(128, 128), x = s.getContext('2d');
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * 36;
+      const cx = 64 + Math.cos(a) * d, cy = 64 + Math.sin(a) * d * 0.8, r = 10 + Math.random() * 16;
+      const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, 'rgba(255,255,255,.3)'); g.addColorStop(0.6, 'rgba(255,255,255,.2)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 128, 128);
     }
+    return s;
+  });
+  const poofSpr = mistSpr.map(m => {
+    const s = canvas(128, 128), x = s.getContext('2d');
+    x.drawImage(m, 0, 0);
+    const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, '#faf7ff'); g.addColorStop(1, '#d6cbea');
+    x.globalCompositeOperation = 'source-atop'; x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    return s;
+  });
+  // smoke wisps the letters are made of
+  const wispSpr = [0, 1, 2, 3, 4, 5, 6, 7].map(idx => {
+    const s = canvas(64, 64), x = s.getContext('2d'), diff = 0.65 + 0.35 * FUZZ;
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + idx * 0.71, dist = (4.5 + ((i * 3 + idx) % 4) * 2.8) * diff;
+      const cx = 32 + Math.cos(ang) * dist, cy = 32 + Math.sin(ang) * dist, rad = (11.5 + ((i + idx) % 3) * 3.4) * diff;
+      const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad);
+      g.addColorStop(0, 'rgba(252,249,255,.44)'); g.addColorStop(0.35, 'rgba(232,224,248,.25)');
+      g.addColorStop(0.7, 'rgba(196,180,228,.08)'); g.addColorStop(1, 'rgba(196,180,228,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    }
+    const core = x.createRadialGradient(32, 32, 0, 32, 32, 16 * diff);
+    core.addColorStop(0, 'rgba(246,240,255,.36)'); core.addColorStop(0.55, 'rgba(218,204,245,.14)'); core.addColorStop(1, 'rgba(218,204,245,0)');
+    x.fillStyle = core; x.fillRect(0, 0, 64, 64);
+    return s;
+  });
 
+  /* ---------- sizes ---------- */
+  function size() {
+    // the overlay runs under the notch and home bar, so measure it, not the window
+    const b = ov.getBoundingClientRect();
+    W = Math.max(1, b.width || innerWidth); H = Math.max(1, b.height || innerHeight);
+    R = Math.min(devicePixelRatio || 1, 1.5);
+    mc.width = Math.ceil(W * M); mc.height = Math.ceil(H * M);
+    wc.width = Math.round(W * R); wc.height = Math.round(H * R);
+    // the mist colour, same as the launch image: drawn once, then only stamped over the puffs
+    gradC = canvas(mc.width, mc.height);
+    const g = gradC.getContext('2d'), gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    gr.addColorStop(0, '#faf7ff'); gr.addColorStop(1, '#beb0dc');
+    g.translate(gradC.width / 2, gradC.height * 0.46); g.scale(gradC.width * 0.526, gradC.height * 0.957);
+    g.fillStyle = gr; g.fillRect(-2, -2, 4, 4);
+    puffs = makePuffs();
+    for (const w of seq) w.m = null;   // rebuilt at the new size when next drawn
+    wipe = [];
+  }
+
+  /* ---------- mist ---------- */
+  function makePuffs() {
+    const P = [], cols = 7, rows = Math.ceil(cols * H / W) + 1, cw = W / (cols - 1), ch = H / (rows - 1);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const x = (i + (Math.random() - 0.5) * 0.8) * cw, y = (j + (Math.random() - 0.5) * 0.8) * ch;
+      const dx = x - W / 2, dy = y - H * 0.46, L = Math.hypot(dx, dy) + 1;
+      P.push({
+        x, y, ux: dx / L, uy: dy / L, L, s: mistSpr[P.length % 4],
+        r: W * (0.17 + Math.random() * 0.15), rot: Math.random() * 6.28, spin: (Math.random() - 0.5) * 1.4,
+        ph: Math.random() * 6.28, go: Math.min(1, L / (H * 0.5)) * 0.28 + Math.random() * 0.1, sp: 0.55 + Math.random() * 0.6
+      });
+    }
     return P;
   }
-
-  function mistDraw(T) {
-    if (mistDone) return;
-
-    const p = T / CFG.mistClearDur;
-
-    if (p >= 1) {
-      mistDone = true;
-      puffs = null;
-
-      ov.classList.remove('mist');
-      root.classList.add('misted');
-
-      root.style.removeProperty('background');
-
-      if (document.body) {
-        document.body.style.removeProperty('background');
-      }
-
-      return;
-    }
-
-    mistLayer(p);
-    // Keep the matching CSS mist underneath until the canvas is really on
-    // screen (a few smooth frames): at launch iOS can take a few hundred ms
-    // to show it, and the plain page colour flashed through meanwhile.
-    if (smooth >= 3 || T > 0.5) ov.classList.remove('mist');
-
-    // Page colour behind the overlay: write it only when it really changes,
-    // and at most every 50 ms, so Home isn't restyled on every frame.
-    const now = performance.now();
-    if (now - bgAt < 50) return;
-
-    const f = Math.pow(1 - p, 2);
-    const col =
-      `rgb(${14 + 176 * f | 0},${4 + 172 * f | 0},${22 + 198 * f | 0})`;
-
-    if (col === bgCol) return;
-    bgCol = col;
-    bgAt = now;
-
-    root.style.setProperty('background', col, 'important');
-
-    if (document.body) {
-      document.body.style.setProperty('background', col, 'important');
-    }
+  function puff(s, x, y, r, rot, a) {       // one rotated puff, without save/restore
+    if (a <= 0.01) return;
+    const c = Math.cos(rot) * M, n = Math.sin(rot) * M;
+    mx.globalAlpha = a > 1 ? 1 : a;
+    mx.setTransform(c, n, -n, c, x * M, y * M);
+    mx.drawImage(s, -r, -r, r * 2, r * 2);
   }
-
-  let bgCol = '';
-  let bgAt = -1e9;
-
-  /* The mist itself at progress p (0 = full screen, 1 = gone).
-     Used by the opening and again by the ending, over Home. */
-  function mistBuf() {
-    const gw = Math.max(1, Math.min(960, Math.ceil(W * DPR)));
-    const gh = Math.max(1, Math.min(960, Math.ceil(H * DPR)));
-
-    if (mg.width !== gw || mg.height !== gh) {
-      mg.width = gw;
-      mg.height = gh;
-    }
-
-    return gw / W;
+  function mistStart(fill) {
+    mx.setTransform(1, 0, 0, 1, 0, 0);
+    mx.globalCompositeOperation = 'source-over';
+    mx.clearRect(0, 0, mc.width, mc.height);
+    if (fill > 0) { mx.globalAlpha = fill; mx.fillStyle = '#fff'; mx.fillRect(0, 0, mc.width, mc.height); }
   }
-
-  function mistLayer(p, P) {
-    if (!spr) spr = makeSprites();
-    if (!P) P = puffs || (puffs = makePuffs());
-
-    const k = mistBuf();
-    const gw = mg.width;
-    const gh = mg.height;
-
-    gx.globalCompositeOperation = 'source-over';
-    gx.clearRect(0, 0, gw, gh);
-    gx.fillStyle = '#fff';
-
-    gx.globalAlpha = 1 - sm(0, 0.22, p);
-
-    if (gx.globalAlpha > 0) {
-      gx.fillRect(0, 0, gw, gh);
-    }
-
+  function mistEnd() {               // colour everything drawn with the mist gradient
+    mx.setTransform(1, 0, 0, 1, 0, 0);
+    mx.globalAlpha = 1;
+    mx.globalCompositeOperation = 'source-in';
+    mx.drawImage(gradC, 0, 0);
+    mx.globalCompositeOperation = 'source-over';
+  }
+  // the mist clearing: p 0 = full screen, 1 = gone (opening, and again at the end over Home)
+  function mistClear(p, P) {
+    mistStart(1 - sm(0, 0.22, p));
     const e = 1 - Math.pow(1 - p, 2.2);
-
     for (const q of P) {
-      const a = 1 - sm(q.go, q.go + 0.5, p);
-      if (a <= 0.01) continue;
-
       const go = (W * 0.16 + q.L * 0.45) * q.sp * e;
-
-      const x =
-        q.x +
-        q.ux * go +
-        Math.sin(p * 4.2 + q.ph) * W * 0.05 * p;
-
-      const y =
-        q.y +
-        q.uy * go * 0.8 -
-        H * 0.13 * q.sp * e;
-
-      const r = q.r * (1 + 1.1 * e);
-
-      gx.globalAlpha = a;
-      gx.save();
-      gx.translate(x * k, y * k);
-      gx.rotate(q.rot + q.spin * p);
-      gx.drawImage(q.s, -r * k, -r * k, r * 2 * k, r * 2 * k);
-      gx.restore();
+      puff(q.s,
+        q.x + q.ux * go + Math.sin(p * 4.2 + q.ph) * W * 0.05 * p,
+        q.y + q.uy * go * 0.8 - H * 0.13 * q.sp * e,
+        q.r * (1 + 1.1 * e), q.rot + q.spin * p, 1 - sm(q.go, q.go + 0.5, p));
     }
-
-    gx.globalAlpha = 1;
-    gx.globalCompositeOperation = 'source-in';
-
-    mistGrad(gx, gw, gh);
-
-    gx.globalCompositeOperation = 'source-over';
-
-    ctx.drawImage(mg, 0, 0, W, H);
+    mistEnd();
   }
-
-  /* Ending cloud at c (0 = just Boo's poof, 1 = full screen).
-     The same puffs later clear in mistLayer: each starts small at Boo,
-     drifts out to its place (near ones first) and grows. At c = 1 the
-     frame is identical to mistLayer(0, P), so there is no handoff. */
-  function endCloud(c, P, bx, by) {
-    if (!spr) spr = makeSprites();
-
-    const k = mistBuf();
-    const gw = mg.width;
-    const gh = mg.height;
-
-    gx.globalCompositeOperation = 'source-over';
-    gx.clearRect(0, 0, gw, gh);
-
-    gx.globalAlpha = sm(0.6, 1, c);
-    if (gx.globalAlpha > 0) {
-      gx.fillStyle = '#fff';
-      gx.fillRect(0, 0, gw, gh);
+  // the closing cloud: c 0 = only the last word's poof, 1 = full screen (= mistClear(0))
+  let endPuffs = null;
+  function makeEndPuffs(bx, by) {
+    const P = makePuffs(), far = Math.hypot(W, H);
+    for (const q of P) {
+      q.d = 0.45 * Math.min(1, Math.hypot(q.x - bx, q.y - by) / far) + Math.random() * 0.15;   // near ones first, ragged edge
+      q.sx = bx + (q.x - bx) * 0.5 + (Math.random() - 0.5) * W * 0.15;                         // bloom part-way out
+      q.sy = by + (q.y - by) * 0.5 + (Math.random() - 0.5) * H * 0.05;
     }
-
+    return P;
+  }
+  function mistCover(c, P) {
+    mistStart(sm(0.6, 1, c));
     for (const q of P) {
       const t = clamp((c - q.d) / (1 - q.d), 0, 1);
       if (t <= 0) continue;
-
       const e = sm(0, 1, t);
-      const x = q.sx + (q.x - q.sx) * e;
-      const y = q.sy + (q.y - q.sy) * e;
-      const r = q.r * (0.6 + 0.4 * e);
-
-      gx.globalAlpha = sm(0, 0.85, t);
-      gx.save();
-      gx.translate(x * k, y * k);
-      gx.rotate(q.rot - q.spin * (1 - e) * 0.6);
-      gx.drawImage(q.s, -r * k, -r * k, r * 2 * k, r * 2 * k);
-      gx.restore();
+      puff(q.s, q.sx + (q.x - q.sx) * e, q.sy + (q.y - q.sy) * e, q.r * (0.6 + 0.4 * e), q.rot - q.spin * (1 - e) * 0.6, sm(0, 0.85, t));
     }
-
-    gx.globalAlpha = 1;
-    gx.globalCompositeOperation = 'source-in';
-    mistGrad(gx, gw, gh);
-    gx.globalCompositeOperation = 'source-over';
-
-    ctx.drawImage(mg, 0, 0, W, H);
+    mistEnd();
   }
 
-  let endPuffs = null;
-
-  function makeEndPuffs(bx, by) {
-    const P = makePuffs();
-    const far = Math.hypot(W, H);
-
-    // Near puffs set off first, with a little randomness so the edge
-    // of the growing cloud stays ragged; each starts somewhere in Boo.
-    for (const q of P) {
-      q.d = 0.45 * Math.min(1, Math.hypot(q.x - bx, q.y - by) / far) +
-        Math.random() * 0.15;
-      // Start part of the way out, so puffs bloom in place more than they fly.
-      q.sx = bx + (q.x - bx) * 0.5 + (Math.random() - 0.5) * W * 0.15;
-      q.sy = by + (q.y - by) * 0.5 + (Math.random() - 0.5) * H * 0.05;
-    }
-
-    return P;
-  }
-
-  /* ---------- Fuzzy multi-lobed wisp sprites ---------- */
-
-  const wispSprites = (function (fuzz) {
-    const f = clamp(fuzz, 0.2, 2.5);
-    const diff = 0.65 + 0.35 * f;
-
-    return [0, 1, 2, 3, 4, 5, 6, 7].map(idx => {
-      const s = document.createElement('canvas');
-      s.width = s.height = 64;
-
-      const x = s.getContext('2d');
-
-      for (let i = 0; i < 6; i++) {
-        const ang = (i / 6) * Math.PI * 2 + idx * 0.71;
-        const dist = (4.5 + ((i * 3 + idx) % 4) * 2.8) * diff;
-
-        const cx = 32 + Math.cos(ang) * dist;
-        const cy = 32 + Math.sin(ang) * dist;
-        const rad = (11.5 + ((i + idx) % 3) * 3.4) * diff;
-
-        const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad);
-
-        g.addColorStop(0, 'rgba(252,249,255,.44)');
-        g.addColorStop(0.35, 'rgba(232,224,248,.25)');
-        g.addColorStop(0.7, 'rgba(196,180,228,.08)');
-        g.addColorStop(1, 'rgba(196,180,228,0)');
-
-        x.fillStyle = g;
-        x.fillRect(0, 0, 64, 64);
-      }
-
-      const core = x.createRadialGradient(32, 32, 0, 32, 32, 16 * diff);
-
-      core.addColorStop(0, 'rgba(246,240,255,.36)');
-      core.addColorStop(0.55, 'rgba(218,204,245,.14)');
-      core.addColorStop(1, 'rgba(218,204,245,0)');
-
-      x.fillStyle = core;
-      x.fillRect(0, 0, 64, 64);
-
-      return s;
-    });
-  })(CFG.wispFuzz);
-
-  function makePuffCloudNodes(fs, wordWidth, index) {
-    const rand = mulberry32(7331 + index * 2111);
-    const nodes = [];
-    const count = 26;
-
-    const rx = clamp((wordWidth / Math.max(1, fs)) * 0.14, 0.18, 0.30);
-    const ry = 0.17;
-
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.45;
-      const d = Math.pow(rand(), 0.58);
-
-      nodes.push({
-        nx: Math.cos(a) * d * rx,
-        ny: Math.sin(a) * d * ry,
-        vx: Math.cos(a) * (0.10 + rand() * 0.12),
-        vy: Math.sin(a) * (0.09 + rand() * 0.11) - (0.03 + rand() * 0.035),
-        baseR: 0.26 + rand() * 0.12,
-        ph: rand() * Math.PI * 2,
-        alpha: 0.42 + rand() * 0.24
-      });
-    }
-
-    return nodes;
-  }
-
-  function buildWordModel(text, index, spec) {
-    const baseFs = Math.min(W * 0.1725, H * 0.1725);
-    const fs = baseFs * spec.scale;
-    const fuzz = clamp(CFG.wispFuzz, 0.2, 2.5);
-
-    const normFs = baseFs * Math.pow(spec.scale, 0.55);
-    const densityScale = 1 / Math.pow(Math.max(0.5, spec.scale), 0.45);
-    const fuzzAlphaScale = 1 / Math.pow(fuzz, 0.52);
-
-    const sFs = Math.min(normFs, 96);
-    const mctx = document.createElement('canvas').getContext('2d');
-
-    mctx.font = `italic 600 ${sFs.toFixed(2)}px ${FONT}`;
-
-    const mw = Math.max(20, mctx.measureText(text).width);
-
-    const rawW = mw + sFs * 1.1;
-    const rawH = sFs * 1.75;
-    const fit = Math.min(1, 220 / Math.max(rawW, rawH));
-
-    const bw = Math.max(48, Math.ceil(rawW * fit));
-    const bh = Math.max(48, Math.ceil(rawH * fit));
-    const drawFs = sFs * fit;
-    const worldScale = fs / drawFs;
-
-    const off = document.createElement('canvas');
-    off.width = bw;
-    off.height = bh;
-
-    const octx = off.getContext('2d');
-
-    octx.font = `italic 600 ${drawFs.toFixed(2)}px ${FONT}`;
-    octx.textAlign = 'center';
-    octx.textBaseline = 'middle';
-    octx.fillStyle = '#fff';
-    octx.fillText(text, bw * 0.5, bh * 0.52);
-
-    const data = octx.getImageData(0, 0, bw, bh).data;
-    const total = bw * bh;
-
-    const visited = new Uint8Array(total);
-    const queue = new Int32Array(total);
-
-    let head = 0;
-    let tail = 0;
-
-    const push = n => {
-      if (!visited[n] && data[n * 4 + 3] < 48) {
-        visited[n] = 1;
-        queue[tail++] = n;
-      }
-    };
-
-    for (let x = 0; x < bw; x++) {
-      push(x);
-      push((bh - 1) * bw + x);
-    }
-
-    for (let y = 0; y < bh; y++) {
-      push(y * bw);
-      push(y * bw + bw - 1);
-    }
-
-    while (head < tail) {
-      const cur = queue[head++];
-      const cx = cur % bw;
-      const cy = (cur / bw) | 0;
-
-      if (cx > 0) push(cur - 1);
-      if (cx + 1 < bw) push(cur + 1);
-      if (cy > 0) push(cur - bw);
-      if (cy + 1 < bh) push(cur + bw);
-    }
-
-    const rand = mulberry32(5501 + index * 4099);
-    const step = Math.max(1.8, drawFs / 32);
-    const rawPts = [];
-
-    for (let y = 1; y < bh - 1; y += step) {
-      for (let x = 1; x < bw - 1; x += step) {
-        const idx = Math.round(y) * bw + Math.round(x);
-        const aVal = data[idx * 4 + 3];
-
-        if (aVal > 84 && !visited[idx]) {
-          rawPts.push({
-            x: (x - bw * 0.5) * worldScale,
-            y: (y - bh * 0.52) * worldScale,
-            baseR: normFs * (0.088 + rand() * 0.056),
-            core: (aVal < 215 ? 0.56 : 0.88) * densityScale * 0.64 * fuzzAlphaScale,
-            ph: rand() * Math.PI * 2,
-            ang: rand() * Math.PI * 2,
-            sprIdx: Math.floor(rand() * wispSprites.length)
-          });
-        }
-      }
-    }
-
-    const maxPts = Math.round(520 * Math.pow(densityScale, 0.6));
-
-    const pts =
-      rawPts.length > maxPts
-        ? rawPts.filter(() => rand() < maxPts / rawPts.length)
-        : rawPts;
-
-    const halo = document.createElement('canvas');
-    halo.width = bw;
-    halo.height = bh;
-
-    const hx = halo.getContext('2d');
-
-    hx.save();
-    hx.font = `italic 600 ${drawFs.toFixed(2)}px ${FONT}`;
-    hx.textAlign = 'center';
-    hx.textBaseline = 'middle';
-    hx.shadowColor = '#c3b4e2';
-    hx.shadowBlur = Math.max(8, drawFs * 0.26);
-    hx.fillStyle = `rgba(235,228,250,${(0.20 * densityScale).toFixed(3)})`;
-    hx.fillText(text, bw * 0.5, bh * 0.52);
-    hx.restore();
-
-    hx.save();
-    hx.globalCompositeOperation = 'destination-in';
-    hx.translate(bw * 0.5, bh * 0.5);
-    hx.scale(bw * 0.5, bh * 0.5);
-
-    const mk = hx.createRadialGradient(0, 0, 0.58, 0, 0, 1);
-
-    mk.addColorStop(0, 'rgba(255,255,255,1)');
-    mk.addColorStop(0.65, 'rgba(255,255,255,.35)');
-    mk.addColorStop(1, 'rgba(255,255,255,0)');
-
-    hx.fillStyle = mk;
-    hx.beginPath();
-    hx.arc(0, 0, 1, 0, Math.PI * 2);
-    hx.fill();
-    hx.restore();
-
-    const puffBuf = document.createElement('canvas');
-    puffBuf.width = puffBuf.height = 280;
-
-    const worldWordW = mw * (fs / sFs);
-    const puffDrawW = Math.max(worldWordW * 1.9, fs * 3.5);
-
-    return {
-      index,
-      fs,
-      dx: spec.dx,
-      dy: spec.dy,
-      rot: spec.rot,
-      pts,
-      halo,
-      haloW: bw * worldScale,
-      haloH: bh * worldScale,
-      puffBuf,
-      puffCtx: puffBuf.getContext('2d'),
-      puffNodes: makePuffCloudNodes(fs, worldWordW, index),
-      puffDrawW,
-      puffDrawH: Math.max(fs * 3.1, puffDrawW * 0.88)
-    };
-  }
-
-  function drawWord(it, now, cover) {
-    const tm = it.t;
-    const age = now - tm.start;
-    const totalDur = tm.grow + tm.hold + tm.fade;
-
-    if (age < 0 || age > totalDur) return;
-
-    if (!it.m) {
-      buildTimed(it);
-    }
-
-    const model = it.m;
-    const idx = it.i;
-
-    const cx = W * 0.5 + model.dx * W;
-    const cy = H * 0.5 + model.dy * H;
-
-    const conv = 1 - sm(0, 0.18, age);
-    const sc = 0.82 + 0.32 * sm(0, Math.max(0.05, tm.grow), age);
-
-    const inHold = age >= tm.grow && age < tm.grow + tm.hold;
-
-    const holdElapsed = clamp(age - tm.grow, 0, tm.hold);
-
-    const puffAge = Math.max(0, age - (tm.grow + tm.hold));
-    const p = clamp(puffAge / Math.max(0.01, tm.fade), 0, 1);
-
-    const tremorAmp = inHold
-      ? 1
-      : (puffAge > 0 ? Math.max(0, 1 - p * 4.5) : 0.2 * sm(tm.grow * 0.4, tm.grow, age));
-
-    const tx = Math.sin(now * 28 + idx) * 1.1 * tremorAmp;
-    const ty = Math.cos(now * 23 + idx) * 0.9 * tremorAmp;
-
-    const wispAlpha =
-      sm(0, 0.15, age) * (1 - (it.fin ? sm(0.02, 0.3, p) : sm(0, 0.25, p)));
-    const fuzz = clamp(CFG.wispFuzz, 0.2, 2.5);
-
-    ctx.save();
-    ctx.translate(cx + tx, cy + ty);
-    ctx.rotate(model.rot);
-
-    if (wispAlpha > 0.002) {
-      ctx.save();
-      ctx.scale(sc, sc);
-
-      ctx.globalAlpha =
-        wispAlpha * (inHold ? 0.94 + 0.08 * Math.sin(now * 14 + idx) : 0.84);
-
-      ctx.drawImage(
-        model.halo,
-        -model.haloW * 0.5,
-        -model.haloH * 0.5,
-        model.haloW,
-        model.haloH
-      );
-
-      const scatter = model.fs * 0.56 * conv * (0.65 + 0.35 * fuzz);
-      const driftAmt = model.fs * 0.024 * (0.65 + 0.35 * fuzz);
-
-      for (const pt of model.pts) {
-        const wx =
-          pt.x +
-          Math.cos(pt.ang) * scatter +
-          Math.sin(now * 2.4 + pt.ph) * driftAmt;
-
-        const wy =
-          pt.y +
-          Math.sin(pt.ang) * scatter +
-          Math.cos(now * 2.1 + pt.ph) * driftAmt -
-          holdElapsed * model.fs * 0.013;
-
-        const r = pt.baseR * fuzz * (1 + conv * 0.55);
-
-        ctx.globalAlpha = clamp(wispAlpha * pt.core, 0, 1);
-
-        ctx.drawImage(
-          wispSprites[pt.sprIdx % wispSprites.length],
-          wx - r,
-          wy - r,
-          r * 2,
-          r * 2
-        );
-      }
-
-      ctx.restore();
-    }
-
-    if (puffAge > 0) {
-      // Boo's poof swells and melts into the growing mist cloud.
-      const puffAlpha =
-        sm(0, 0.2, p) * (it.fin ? 1 - sm(0.3, 0.75, cover) : 1 - sm(0.32, 1, p));
-      const fill = it.fin ? 1 + 0.8 * sm(0, 0.75, cover) : 1;
-
-      if (puffAlpha > 0.002) {
-        const pc = model.puffCtx;
-
-        pc.clearRect(0, 0, 280, 280);
-        pc.globalCompositeOperation = 'source-over';
-
-        if (!spr) spr = makeSprites();
-
-        const swell = 1 + 0.45 * sm(0, 1, p);
-        const nodes = model.puffNodes;
-
-        for (let i = 0; i < nodes.length; i++) {
-          const q = nodes[i];
-
-          const px =
-            140 +
-            (q.nx + q.vx * p + Math.sin(p * 3.4 + q.ph) * 0.032 * p) * 280;
-
-          const py =
-            140 +
-            (q.ny + q.vy * p + Math.cos(p * 3 + q.ph) * 0.032 * p) * 280;
-
-          const rad = q.baseR * swell * 140;
-
-          pc.save();
-          pc.translate(px, py);
-          pc.rotate(q.ph + p);
-          pc.globalAlpha = q.alpha;
-
-          pc.drawImage(
-            spr[i % 4],
-            -rad,
-            -rad,
-            rad * 2,
-            rad * 2
-          );
-
-          pc.restore();
-        }
-
-        pc.globalCompositeOperation = 'destination-in';
-
-        const ef = pc.createRadialGradient(140, 140, 28, 140, 140, 136);
-
-        ef.addColorStop(0, 'rgba(255,255,255,1)');
-        ef.addColorStop(0.55, 'rgba(255,255,255,.52)');
-        ef.addColorStop(0.85, 'rgba(255,255,255,.12)');
-        ef.addColorStop(1, 'rgba(255,255,255,0)');
-
-        pc.fillStyle = ef;
-        pc.beginPath();
-        pc.arc(140, 140, 136, 0, Math.PI * 2);
-        pc.fill();
-
-        // Every poof is mist lavender, so the whole intro is one palette
-        // from the opening mist to the closing one.
-        const tint = pc.createRadialGradient(140, 140, 0, 140, 140, 140);
-        tint.addColorStop(0, '#faf7ff');
-        tint.addColorStop(1, '#d6cbea');
-
-        pc.globalCompositeOperation = 'source-atop';
-        pc.fillStyle = tint;
-        pc.fillRect(0, 0, 280, 280);
-
-        pc.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = puffAlpha;
-
-        ctx.drawImage(
-          model.puffBuf,
-          -model.puffDrawW * 0.5 * fill,
-          -model.puffDrawH * 0.5 * fill,
-          model.puffDrawW * fill,
-          model.puffDrawH * fill
-        );
-      }
-    }
-
-    ctx.restore();
-  }
-
+  /* ---------- words ---------- */
   let seq = [];
+  function buildWord(w) {
+    const t0 = performance.now(), spec = w.spec, i = w.i, text = w.text;
+    const baseFs = Math.min(W, H) * 0.1725, fs = baseFs * spec.scale;
+    const normFs = baseFs * Math.pow(spec.scale, 0.55);
+    const dens = 1 / Math.pow(Math.max(0.5, spec.scale), 0.45), fuzzA = 1 / Math.pow(FUZZ, 0.52);
 
-  function size() {
-    // Size from the overlay's real box: it runs under the notch and home
-    // bar (safe areas), so innerHeight is too short and stretched the canvas.
-    const bx = ov.getBoundingClientRect();
-    W = Math.max(1, bx.width || innerWidth);
-    H = Math.max(1, bx.height || innerHeight);
-    DPR = Math.min(devicePixelRatio || 1, 1.5);
+    // find the letters' shape on a small canvas (at most 220 px)
+    const sFs = Math.min(normFs, 96), sc = canvas(8, 8).getContext('2d');
+    sc.font = font(sFs);
+    const mw = Math.max(20, sc.measureText(text).width);
+    const rawW = mw + sFs * 1.1, rawH = sFs * 1.75, fit = Math.min(1, 220 / Math.max(rawW, rawH));
+    const bw = Math.max(48, Math.ceil(rawW * fit)), bh = Math.max(48, Math.ceil(rawH * fit)), dFs = sFs * fit, k = fs / dFs;
+    sc.canvas.width = bw; sc.canvas.height = bh;
+    sc.font = font(dFs); sc.textAlign = 'center'; sc.textBaseline = 'middle'; sc.fillStyle = '#fff';
+    sc.fillText(text, bw / 2, bh * 0.52);
+    const data = sc.getImageData(0, 0, bw, bh).data;
 
-    cv.width = Math.round(W * DPR);
-    cv.height = Math.round(H * DPR);
+    const rand = rng(5501 + i * 4099), step = Math.max(1.8, dFs / 32), raw = [];
+    let maxR = 0;
+    for (let y = 1; y < bh - 1; y += step) for (let x = 1; x < bw - 1; x += step) {
+      const a = data[(Math.round(y) * bw + Math.round(x)) * 4 + 3];
+      if (a <= 84) continue;
+      const r = normFs * (0.088 + rand() * 0.056) * FUZZ;
+      if (r > maxR) maxR = r;
+      raw.push({ x: (x - bw / 2) * k, y: (y - bh * 0.52) * k, r, a: (a < 215 ? 0.56 : 0.88) * dens * 0.64 * fuzzA,
+        ph: rand() * 6.283, ang: rand() * 6.283, s: wispSpr[Math.floor(rand() * 8)], sp: 0.6 + rand() * 0.8 });
+    }
+    const maxPts = Math.round(520 * Math.pow(dens, 0.6));
+    const pts = raw.length > maxPts ? raw.filter(() => rand() < maxPts / raw.length) : raw;
 
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    // soft glow behind the letters (blurred once)
+    const halo = canvas(bw, bh), hx = halo.getContext('2d');
+    hx.font = font(dFs); hx.textAlign = 'center'; hx.textBaseline = 'middle';
+    hx.shadowColor = '#c3b4e2'; hx.shadowBlur = Math.max(8, dFs * 0.26);
+    hx.fillStyle = `rgba(235,228,250,${(0.2 * dens).toFixed(3)})`;
+    hx.fillText(text, bw / 2, bh * 0.52);
+    hx.shadowBlur = 0; hx.globalCompositeOperation = 'destination-in';
+    hx.translate(bw / 2, bh / 2); hx.scale(bw / 2, bh / 2);
+    const mk = hx.createRadialGradient(0, 0, 0.58, 0, 0, 1);
+    mk.addColorStop(0, '#fff'); mk.addColorStop(0.65, 'rgba(255,255,255,.35)'); mk.addColorStop(1, 'rgba(255,255,255,0)');
+    hx.fillStyle = mk; hx.beginPath(); hx.arc(0, 0, 1, 0, 6.283); hx.fill();
 
-    puffs = null;
-
-    for (const it of seq) {
-      it.m = null;
+    const m = {
+      fs, pts, halo, hw: bw * k, hh: bh * k,
+      scatter: fs * 0.56 * (0.65 + 0.35 * FUZZ), drift: fs * 0.024 * (0.65 + 0.35 * FUZZ),
+      x: W * 0.5 + spec.dx * W, y: H * 0.5 + spec.dy * H, rot: spec.rot * Math.PI / 180
+    };
+    // the formed word as 2 pictures, its smoke drifted one way and the other: cross-faded, it lives
+    const pad = maxR * 1.6 + m.drift;
+    m.bw = m.hw + pad * 2; m.bh = m.hh + pad * 2;
+    m.A = canvas(m.bw * R, m.bh * R); m.B = canvas(m.bw * R, m.bh * R);
+    for (const [c, u] of [[m.A, 0], [m.B, Math.PI]]) {
+      const x = c.getContext('2d');
+      x.setTransform(R, 0, 0, R, c.width / 2, c.height / 2);
+      smoke(x, m, 0, u, 1);
+    }
+    // the poof: a cloud of lavender puffs around the word
+    const prand = rng(7331 + i * 2111), N = 18, worldW = mw * (fs / sFs);
+    const rx = clamp((worldW / fs) * 0.14, 0.18, 0.3);
+    m.pw = Math.max(worldW * 1.9, fs * 3.5); m.ph = Math.max(fs * 3.1, m.pw * 0.88);
+    m.nodes = [];
+    for (let j = 0; j < N; j++) {
+      const a = (j / N) * 6.283 + (prand() - 0.5) * 0.45, d = Math.pow(prand(), 0.58);
+      m.nodes.push({ nx: Math.cos(a) * d * rx, ny: Math.sin(a) * d * 0.17,
+        vx: Math.cos(a) * (0.1 + prand() * 0.12), vy: Math.sin(a) * (0.09 + prand() * 0.11) - (0.03 + prand() * 0.035),
+        r: 0.26 + prand() * 0.12, ph: prand() * 6.283, a: 0.36 + prand() * 0.2, s: poofSpr[j % 4] });
+    }
+    m.burst = pts.filter((p, j) => j % 3 === 0);    // a third of the wisps fly off in the poof
+    m.reach = Math.max(m.bw, m.bh) * 0.5 * GROWN * 1.12;
+    w.m = m;
+    if (ip) ip.mark(`built word ${i + 1} (${(performance.now() - t0).toFixed(0)} ms)`, t0);
+  }
+  // glow + smoke wisps; conv 1 = scattered, 0 = formed; u = which way the smoke has drifted
+  function smoke(x, m, conv, u, alpha) {
+    x.globalAlpha = alpha * 0.84;
+    x.drawImage(m.halo, -m.hw / 2, -m.hh / 2, m.hw, m.hh);
+    const sc = m.scatter * conv, dr = m.drift, grow = 1 + conv * 0.55;
+    for (const p of m.pts) {
+      const r = p.r * grow;
+      x.globalAlpha = clamp(alpha * p.a, 0, 1);
+      x.drawImage(p.s,
+        p.x + Math.cos(p.ang) * sc + Math.sin(u + p.ph) * dr - r,
+        p.y + Math.sin(p.ang) * sc + Math.cos(u + p.ph) * dr - r, r * 2, r * 2);
     }
   }
 
-  size();
-  addEventListener('resize', size);
-  // iOS can settle the Home Screen app's full height after launch without a
-  // resize event; follow the overlay's real box so circles stay round.
-  if (window.ResizeObserver) new ResizeObserver(() => {
-    const b = ov.getBoundingClientRect();
-    if (Math.abs(b.width - W) > 0.5 || Math.abs(b.height - H) > 0.5) size();
-  }).observe(ov);
-
-  /* ---------- Load words from intro.txt ---------- */
-
-  const parse = t =>
-    t.split(/\r?\n/).map(w => w.trim()).filter(Boolean).slice(0, 6);
-
-  let words = null;
-
-  try {
-    words = JSON.parse(localStorage.getItem('intro.words') || 'null');
-  } catch (e) {}
-
-  if (!Array.isArray(words) || !words.length) {
-    words = ['bibiddi', 'bobiddi', 'boo'];
+  // words canvas: wipe only what was drawn last frame
+  let wipe = [];
+  function wordsFrame() {
+    wx.setTransform(R, 0, 0, R, 0, 0);
+    for (const b of wipe) wx.clearRect(b[0], b[1], b[2], b[3]);
+    wipe = [];
+    for (const w of seq) {
+      if (w.done || T < w.at) continue;
+      if (!w.m) buildWord(w);
+      if (drawWord(w)) {
+        const m = w.m, r = m.reach + (w.tap != null ? m.pw * (w.last ? 1.5 : 0.85) : 0);
+        wipe.push([m.x - r, m.y - r, r * 2, r * 2]);
+      } else w.done = true;
+    }
   }
-
-  const fresh = fetch('intro.txt', { cache: 'no-store' })
-    .then(r => r.ok ? r.text() : null)
-    .then(t => {
-      const w = t && parse(t);
-
-      if (w && w.length) {
-        try {
-          localStorage.setItem('intro.words', JSON.stringify(w));
-        } catch (e) {}
-
-        return w;
+  function drawWord(w) {
+    const m = w.m, age = T - w.at;
+    wx.setTransform(R, 0, 0, R, m.x * R, m.y * R);
+    wx.rotate(m.rot);
+    if (w.tap == null || T - w.tap < 0.3) {
+      const s0 = w.tap == null ? 0 : sm(0, 0.3, T - w.tap);   // fades as the poof takes over
+      if (age < CFG.form) {
+        // gathering out of scattered smoke (drawn live, only for these few frames)
+        const sc = GROWN * (0.82 + 0.18 * sm(0, CFG.form, age));
+        wx.scale(sc, sc);
+        smoke(wx, m, 1 - sm(0, 0.18, age), 0, sm(0, 0.15, age) * (1 - s0));
+        wx.scale(1 / sc, 1 / sc);
+      } else {
+        const t = age - CFG.form, tw = t - CFG.pulseAfter;
+        // the pulse: grows in, then a little stronger the longer the word waits
+        let pulse = 0;
+        if (w.tap == null && tw > 0) {
+          const amp = sm(0, 0.5, tw) * (1 + 0.4 * Math.min(1, tw / CFG.pulseGrow));
+          pulse = amp * (1 - Math.cos(tw * 6.283 / CFG.pulsePer)) / 2;
+        }
+        const sc = GROWN * (1 + 0.055 * pulse + 0.12 * s0), mix = (1 - Math.cos(t * 1.6)) / 2, a = 1 - s0;
+        wx.scale(sc, sc);
+        wx.globalAlpha = a * (1 - mix);
+        wx.drawImage(m.A, -m.bw / 2, -m.bh / 2, m.bw, m.bh);
+        wx.globalAlpha = a * mix;
+        wx.drawImage(m.B, -m.bw / 2, -m.bh / 2, m.bw, m.bh);
+        if (pulse > 0.01) {
+          wx.globalAlpha = 0.5 * pulse * a;
+          wx.drawImage(m.halo, -m.hw * 0.56, -m.hh * 0.56, m.hw * 1.12, m.hh * 1.12);
+        }
+        wx.scale(1 / sc, 1 / sc);
       }
-
-      return null;
-    })
-    .catch(() => null);
-
-  function setWords(list) {
-    const n = list.length;
-
-    seq = list.map((w, i) => {
-      const fin = i === n - 1 && n > 1;
-
-      const base = CFG.words[i] || {
-        start: CFG.words[0].start + i * 1.0,
-        grow: 0.3,
-        hold: 0.1,
-        fade: 1.0
-      };
-
-      return {
-        w: String(w),
-        i,
-        spec: fin ? LAYOUT[2] : LAYOUT[i % 2],
-        fin,
-        t: fin ? null : { ...base },
-        m: null
-      };
-    });
-
-    const L = seq[n - 1];
-
-    if (L.fin) {
-      const prev = seq[n - 2].t;
-
-      L.t = {
-        start: prev.start + CFG.last.gap,
-        grow: CFG.last.grow,
-        hold: CFG.last.hold,
-        fade: CFG.last.fade
-      };
     }
+    if (w.tap == null) return true;
+
+    // the poof
+    const p = clamp((T - w.tap) / CFG.poof, 0, 1);
+    const cover = w.last ? clamp((T - w.tap) / CFG.cover, 0, 1) : 0;
+    if (!w.last && p >= 1) return false;
+    if (w.last && cover >= 1) return false;
+    const e = 1 - (1 - p) * (1 - p);
+    // wisps fly off
+    const wa = 1 - sm(0.1, 0.8, p);
+    if (wa > 0.01) {
+      const out = m.fs * 0.55 * e, up = m.fs * 0.25 * e, grow = GROWN * (1 + 1.2 * p);
+      for (const q of m.burst) {
+        const r = q.r * grow;
+        wx.globalAlpha = clamp(q.a * 1.3 * wa, 0, 1);
+        wx.drawImage(q.s,
+          q.x * GROWN * (1 + 0.5 * e) + Math.cos(q.ang) * out * q.sp - r,
+          q.y * GROWN * (1 + 0.5 * e) + Math.sin(q.ang) * out * q.sp - up - r, r * 2, r * 2);
+      }
+    }
+    // the lavender cloud swells and melts (the last one into the closing mist)
+    const ca = sm(0, 0.2, p) * (w.last ? 1 - sm(0.3, 0.75, cover) : 1 - sm(0.32, 1, p));
+    if (ca > 0.01) {
+      const fill = w.last ? 1 + 0.8 * sm(0, 0.75, cover) : 1, swell = 1 + 0.45 * sm(0, 1, p);
+      const kx = m.pw * fill, ky = m.ph * fill;
+      for (const q of m.nodes) {
+        const r = q.r * swell * 0.5 * kx;
+        wx.globalAlpha = q.a * ca;
+        wx.drawImage(q.s,
+          (q.nx + q.vx * p + Math.sin(p * 3.4 + q.ph) * 0.032 * p) * kx - r,
+          (q.ny + q.vy * p + Math.cos(p * 3 + q.ph) * 0.032 * p) * ky - r, r * 2, r * 2);
+      }
+    }
+    return true;
   }
 
-  setWords(words);
-
-  /* ---------- Animation clock ---------- */
-
-  let T = 0;
-  let lastTs = 0;
-  let smooth = 0; // smooth frames in a row (canvas is being shown)
-  let wordsOn = false;
-  let out = false;
-
-  /*
-    Each word waits for a tap ("cast the spell"). Taps are counted, so
-    quick taps play the words on their usual schedule; while a word
-    waits, a faint lavender ripple pulses in the lower third.
-  */
-  let taps = 0;
-  let waiting = false;
-  let waitT = 0;
-  let ripA = 0;
-  let ripT = 0;
-
+  /* ---------- taps: anywhere; each one bursts the word that is showing ---------- */
   ov.addEventListener('pointerdown', e => {
-    if (out) return;
     e.preventDefault();
-    if (taps < seq.length) taps++;
-    if (ip) ip.mark('tap ' + taps);
+    const w = seq.find(w => w.tap == null && T >= w.at);
+    if (!w) return;
+    w.tap = T;
+    if (ip) ip.mark('tap word ' + (w.i + 1));
+    const n = seq[w.i + 1];
+    if (n) n.at = T + CFG.nextAfter;
+    else coverAt = T;
   });
 
-  function drawRipple(dt) {
-    waitT = waiting ? waitT + dt : 0;
-
-    const target = waiting && wordsOn && waitT > 0.4 ? 1 : 0;
-    ripA += (target - ripA) * Math.min(1, dt * (target ? 2.5 : 8));
-    if (ripA < 0.01) { ripA = 0; ripT = 0; return; }
-    ripT += dt;
-
-    // Same spot for every word: centred in the lower third of the screen.
-    const R0 = Math.min(W, H) * 0.13;
-    const x = W * 0.5;
-    const y = H * 5 / 6 - R0; // raised by half its diameter (fixed spot)
-    const PER = 2.6;          // life of one ring
-    const GAP = PER / 2;      // a new ring every 1.3 s (2 alive at once)
-    const GATHER = 0.35;      // light gathers into a dot, then the ring leaves
-    const ECHO = 0.18;        // smaller echo ring follows the main one
-
-    // Gentle build-up: the longer a word waits, the slightly bigger and
-    // brighter the ripple (full after ~6 s, capped, still faint).
-    const grow = Math.min(1, Math.max(0, waitT - 0.4) / 6);
-    const R = R0 * (1 + 0.2 * grow);
-    const lum = ripA * (1 + 0.3 * grow);
-
-    ctx.save();
-    ctx.strokeStyle = ctx.fillStyle = '#d6cbea';
-
-    // Two strokes per ring = soft halo + crisp line (no gradients).
-    const ring = (r, a, w) => {
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.globalAlpha = a * 0.12;
-      ctx.lineWidth = 7 * w;
-      ctx.stroke();
-      ctx.globalAlpha = a * 0.4;
-      ctx.lineWidth = 1.5 * w;
-      ctx.stroke();
-    };
-
-    // Rings born at k*GAP + GATHER; only the last two can still be alive.
-    const k = Math.floor(ripT / GAP);
-    for (let j = k - 1; j <= k; j++) {
-      if (j < 0) continue;
-      const born = j * GAP + GATHER;
-
-      // Main ring: fast out, slow settle (easeOutCubic).
-      const p = (ripT - born) / PER;
-      if (p >= 0 && p < 1) {
-        const e = 1 - (1 - p) * (1 - p) * (1 - p);
-        ring(R * (0.15 + e), lum * Math.min(1, p * 6) * (1 - p) * (1 - p), 1);
-      }
-
-      // Echo: smaller, fainter, shorter-lived.
-      const q = (ripT - born - ECHO) / (PER * 0.8);
-      if (q >= 0 && q < 1) {
-        const e = 1 - (1 - q) * (1 - q) * (1 - q);
-        ring(R * (0.1 + 0.6 * e), lum * 0.55 * Math.min(1, q * 6) * (1 - q) * (1 - q), 0.8);
-      }
-    }
-
-    // Gathering dot: swells over GATHER, then fades as its ring leaves.
-    const c = ripT - k * GAP;
-    const d = c < GATHER
-      ? (1 - Math.cos(Math.PI * c / GATHER)) / 2
-      : Math.max(0, 1 - (c - GATHER) / 0.25);
-    if (d > 0.01) {
-      ctx.globalAlpha = lum * d * 0.18;
-      ctx.beginPath();
-      ctx.arc(x, y, 3 + 6 * d, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = lum * d * 0.55;
-      ctx.beginPath();
-      ctx.arc(x, y, 1 + 1.6 * d, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
+  /* ---------- clock ---------- */
+  let T = 0, last = 0, smooth = 0, raf = 0;
+  let done = false, opening = true, coverAt = -1, phase = 'words', clearAt = -1, words = null;
+  const NEVER = 1e9;
 
   function frame(now) {
-    if (destroyed) return;
     if (ip) {
       ip.f.push(now);
       if (!ip.r && root.classList.contains('ready')) { ip.r = 1; ip.mark('Home says ready'); }
     }
-
-    const dt = lastTs
-      ? Math.min(0.05, Math.max(0, (now - lastTs) / 1000)) * SPEED / SLOW
-      : 0;
-
-    smooth = lastTs && now - lastTs < 45 ? smooth + 1 : 0;
-    lastTs = now;
+    const dt = last ? Math.min(0.05, Math.max(0, (now - last) / 1000)) / SLOW : 0;
+    smooth = last && now - last < 45 ? smooth + 1 : 0;
+    last = now;
     T += dt;
 
-    // The next untapped word (and all after it) waits for its tap.
-    waiting = taps < seq.length && T >= seq[taps].t.start;
-    if (waiting) {
-      const d = T - seq[taps].t.start;
-      for (let j = taps; j < seq.length; j++) seq[j].t.start += d;
+    // the CSS mist (= launch image) stays under the canvas until the canvas is really on screen
+    if (ov.classList.contains('mist') && (smooth >= 3 || T > 0.5)) ov.classList.remove('mist');
+
+    if (phase === 'words') {
+      if (opening) {
+        const p = T / CFG.mistClear;
+        if (p < 1) mistClear(p, puffs);
+        else {
+          opening = false;
+          mistStart(0);
+          mc.style.visibility = 'hidden';
+          root.classList.add('misted');
+          if (ip) ip.mark('opening mist gone');
+          if (!seq.length) { finish(); return; }     // no words could be loaded: straight to Home
+        }
+      }
+      if (seq.length) wordsFrame();
+      if (coverAt >= 0) {
+        const L = seq[seq.length - 1].m;
+        if (!endPuffs) {
+          endPuffs = makeEndPuffs(L.x, L.y);
+          mc.style.visibility = '';
+          ov.classList.add('cover');
+        }
+        const c = clamp((T - coverAt) / CFG.cover, 0, 1);
+        mistCover(c, endPuffs);
+        if (c >= 1) {
+          // the screen is all mist: show Home under it now, so its first drawing is never seen
+          phase = 'hold';
+          wx.setTransform(1, 0, 0, 1, 0, 0); wx.clearRect(0, 0, wc.width, wc.height);
+          wc.style.display = 'none';
+          ov.classList.add('out');
+          root.classList.remove('spell-on', 'misted');
+          if (ip) ip.mark('closing mist full: Home shown under it');
+        }
+      }
+    } else if (phase === 'hold') {
+      // wait for Home to be ready (pictures, fonts, books), plus 2 frames for it to settle
+      if (root.classList.contains('ready')) { if (clearAt < 0) clearAt = T + 0.034; }
+      if (clearAt >= 0 && T >= clearAt) { phase = 'clear'; clearAt = T; if (ip) ip.mark('mist clears over Home'); }
+    } else {
+      const q = clamp((T - clearAt) / CFG.clear, 0, 1);
+      if (q >= 1) { finish(); return; }
+      mistClear(q * q * (2 - q), endPuffs);   // eases in, so it starts from rest
     }
-
-    ctx.clearRect(0, 0, W, H);
-
-    const L = seq[seq.length - 1];
-    const lt = L.t;
-
-    // Ending clock: starts when Boo poofs (only after html.ready).
-    const endT = wordsOn ? T - (lt.start + lt.grow + lt.hold) : -1;
-    const clearT = endT - CFG.end.cover - CFG.end.settle;
-
-    if (endT >= CFG.end.cover && endPuffs) {
-      // Full-screen mist rests, then the same puffs clear over Home.
-      if (!out) {
-        out = true;
-        mistDone = true;
-        ov.classList.remove('mist');
-        ov.classList.add('out');
-        root.classList.remove('intro-on');
-        root.style.removeProperty('background');
-        if (document.body) document.body.style.removeProperty('background');
-      }
-
-      const q = clamp(clearT / CFG.end.clear, 0, 1);
-
-      if (q >= 1) {
-        endPuffs = null;
-        ov.remove();
-        if (ip) { ip.mark('intro gone'); setTimeout(perfReport, 400); }
-        return;
-      }
-
-      // Ease in, so the clearing starts from rest instead of a jolt.
-      mistLayer(q * q * (2 - q), endPuffs);
-      raf = requestAnimationFrame(frame);
-      return;
-    }
-
-    ctx.fillStyle = '#0e0416';
-    ctx.fillRect(0, 0, W, H);
-
-    mistDraw(T);
-    drawRipple(dt);
-
-    if (wordsOn) {
-      /*
-        The final word holds until the app adds html.ready.
-        There is deliberately no timeout: the intro cannot reveal
-        the app before the app itself says it is ready.
-      */
-
-      if (
-        T >= lt.start + lt.grow + lt.hold &&
-        !out &&
-        !root.classList.contains('ready')
-      ) {
-        lt.hold += dt;
-      }
-
-      const cover = endT > 0 ? clamp(endT / CFG.end.cover, 0, 1) : 0;
-
-      for (const it of seq) {
-        drawWord(it, T, cover);
-      }
-
-      // Boo's cloud spreads into the full-screen mist.
-      if (cover > 0) {
-        const bx = W * 0.5 + L.spec.dx * W;
-        const by = H * 0.5 + L.spec.dy * H;
-
-        if (!endPuffs) endPuffs = makeEndPuffs(bx, by);
-        endCloud(cover, endPuffs, bx, by);
-      }
-    }
-
     raf = requestAnimationFrame(frame);
   }
 
-  // Mist pieces are ready before the first frame, not built during it.
-  const tm = performance.now();
-  spr = makeSprites();
-  puffs = makePuffs();
-  if (ip) ip.mark(`built mist (${(performance.now() - tm).toFixed(0)} ms)`, tm);
+  function finish() {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(raf);
+    ov.remove();
+    root.classList.remove('spell-on', 'misted');
+    if (ip) { ip.mark('intro gone'); setTimeout(perfReport, 400); }
+  }
 
+  /* ---------- start ---------- */
+  size();
+  if (window.ResizeObserver) new ResizeObserver(() => {
+    // iOS can settle the Home Screen app's height a moment after launch, without a resize event
+    const b = ov.getBoundingClientRect();
+    if (Math.abs(b.width - W) > 0.5 || Math.abs(b.height - H) > 0.5) size();
+  }).observe(ov);
   raf = requestAnimationFrame(frame);
 
-  /* ---------- Wait for fonts and latest words ---------- */
-
-  const font = document.fonts
-    ? document.fonts.load('italic 64px IntroFell').catch(() => {})
-    : null;
-
-  Promise.race([
-    Promise.all([
-      font,
-      Promise.race([
-        fresh,
-        new Promise(resolve => setTimeout(resolve, 350))
-      ])
-    ]),
-    new Promise(resolve => setTimeout(resolve, 500))
-  ]).then(([, w] = []) => {
-    if (destroyed) return;
-
-    if (Array.isArray(w) && w.length) {
-      setWords(w);
-    }
-
-    wordsOn = true;
-    if (ip) ip.mark('font + words loaded');
-
-    // Build the words now, one per task, in the quiet time before the
-    // first one appears, instead of on the frame it pops in. Only once
-    // the real font is in, so they look exactly as before.
-    Promise.resolve(font).then(() => {
-      const prep = i => {
-        if (destroyed || i >= seq.length) return;
-        const it = seq[i];
-        if (!it.m && T < it.t.start) buildTimed(it);
-        setTimeout(() => prep(i + 1), 0);
-      };
-      prep(0);
-    });
+  // words (intro.txt) and the letters' font; each word is built in the quiet time before it shows
+  const fontP = document.fonts ? document.fonts.load(font(64)).catch(() => {}) : Promise.resolve();
+  const textP = fetch('intro.txt').then(r => r.ok ? r.text() : '').catch(() => '');
+  Promise.all([fontP, textP]).then(([, t]) => {
+    words = String(t || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 3);
+    if (ip) ip.mark(`font + ${words.length} words loaded`);
+    if (!words.length) { if (!opening) finish(); return; }
+    const n = words.length;
+    seq = words.map((text, i) => ({
+      text, i, last: i === n - 1, spec: i === n - 1 && n > 1 ? LAYOUT[2] : LAYOUT[i % 2],
+      at: i ? NEVER : Math.max(CFG.firstWord, T + 0.05), tap: null, m: null, done: false
+    }));
+    const prep = i => { if (i < seq.length && phase === 'words') { if (!seq[i].m) buildWord(seq[i]); setTimeout(() => prep(i + 1), 0); } };
+    setTimeout(() => prep(0), 0);
   });
-
 })();
