@@ -72,7 +72,7 @@
     firstWord: 1.5,   // word 1 may start here (after its tap)
     gap: 1.0,         // each next word may start this long after the previous one (after its tap)
     grow: 0.3,        // a word gathers out of scattered smoke
-    hold: 0.1,        // stays (trembling) a moment
+    hold: 0.35,       // stays (trembling) a moment (original 0.1; his wish: ~0.9 s on screen as a word)
     fade: 1.0,        // then goes poof
     last: { gap: 0.9, grow: 0.3, hold: 0.45 },   // the last word: readable a moment longer; its poof
                                                  // unfolds over the whole cover
