@@ -6,7 +6,7 @@ Shelf is an iPhone Home Screen PWA (baseline iPhone 12, also iPhone 17). Plain H
 - The visuals ARE the product (castle, sky, weather, candle, pumpkins, cat, ghost, wand, steam, book letters, fairies, shelves). Never remove or visibly reduce an effect to gain speed. Optimise *how* it is drawn.
 - Prefer invisible optimisations, then perceptual ones. A visible change needs the owner's explicit OK.
 - Small, targeted changes; no rewrites, no new dependencies, no bundler.
-- When a page's code changes, bump its `<meta name="app-version">` (and `APP_VERSION` in `home.js` for index.html) so phones pick up the update.
+- When a page's code changes, bump its `<meta name="app-version">` (and the matching constant: `APP_VERSION` in `home.js` for index.html, `VERSION` in add.html; they must be equal or the page reloads every time it opens) so phones pick up the update.
 - Never change her saved data format without a migration; never risk losing books or covers.
 - Show the diff and get approval before committing or pushing.
 
