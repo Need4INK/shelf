@@ -1,6 +1,6 @@
 /* Book storage on this phone (IndexedDB): the books, plus their covers downloaded as pictures.
    Shared by every page. Load before book-frame.js.
-   Store.all() · get(id) · put(book[, mine]) · replaceAll(books) · remove(id) · unremove(book)
+   Store.all() · get(id) · put(book[, mine]) · remove(id) · unremove(book)
    Store.restore(data, covers, mode) — one transaction; merge: newest edit wins; replace: becomes the backup
    Store.backupWithCovers() → { data, covers: Map id → Blob, missing } · health() · writeErrors() (failed saves)
    Covers: no web links are ever kept. book.cover = 'pic:<time>' when a picture is saved on the phone, '' = plain mushroom cover.
@@ -306,20 +306,6 @@ const Store = (() => {
   }
   function writeErrors() { try { return JSON.parse(localStorage.getItem(ERR) || '[]') || []; } catch (e) { return []; } }
   function clearWriteErrors() { try { localStorage.removeItem(ERR); } catch (e) {} }
-  /* save the whole list (Shelf page): also drops covers of books that are gone */
-  async function replaceAll(books) {
-    const db = await open(), keep = new Set(books.map(b => b.id));
-    await tx(db, ['books', 'covers', 'list', 'thumbs'], 'readwrite', t => {
-      const bs = t.objectStore('books'), cs = t.objectStore('covers'), ls = t.objectStore('list'), th = t.objectStore('thumbs');
-      books.forEach(b => { bs.put(b); ls.put(light(b)); });
-      th.getAllKeys().onsuccess = e => e.target.result.forEach(id => { if (!keep.has(id)) th.delete(id); });
-      bs.getAllKeys().onsuccess = e => e.target.result.forEach(id => { if (!keep.has(id)) bs.delete(id); });
-      ls.getAllKeys().onsuccess = e => e.target.result.forEach(id => { if (!keep.has(id)) ls.delete(id); });
-      cs.getAllKeys().onsuccess = e => e.target.result.forEach(id => { if (!keep.has(id)) { cs.delete(id); forget(id); } });
-    });
-    changed();
-  }
-
   /* covers kept on the phone, shown through object URLs (one per book, released when scrolled far away) */
   const urls = new Map();
   function forget(id) { for (const k of [id, 't:' + id]) { const u = urls.get(k); if (u) URL.revokeObjectURL(u); urls.delete(k); } }
@@ -465,5 +451,5 @@ const Store = (() => {
     autoCover(b.id, Promise.race([findCover(b), new Promise(r => setTimeout(() => r(null), t - Date.now()))]), t);
   }
 
-  return { all, list, get, put, remove, unremove, backupWithCovers, restore, health, writeErrors, clearWriteErrors, gone, DB_VERSION: DBV, replaceAll, coverURL, thumbURL, release, setCover, dropCover, hasPic, getCoverBlob, prepCover, keepCover, findCover, autoCover, resume, finding, changedAt, onChange: f => listeners.push(f) };
+  return { all, list, get, put, remove, unremove, backupWithCovers, restore, health, writeErrors, clearWriteErrors, gone, DB_VERSION: DBV, coverURL, thumbURL, release, setCover, dropCover, hasPic, getCoverBlob, prepCover, keepCover, findCover, autoCover, resume, finding, changedAt, onChange: f => listeners.push(f) };
 })();
