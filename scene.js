@@ -171,7 +171,7 @@ const PICS=[];const img=src=>{const i=new Image();i.src=src;PICS.push(i);return 
 const cShape=img('img/castle_shape.png'),cDay=img('img/castle_day.webp'),cLa=img('img/castle_lights_a.png'),cLb=img('img/castle_lights_b.png');
 const ready=i=>i.complete&&i.naturalWidth>0;
 const oc=document.createElement('canvas');oc.width=CW*2;oc.height=CH*2;const o=oc.getContext('2d');
-let ocKey='',gc=null;   // the tinted castle is rebuilt only when its colours change; gc: grey copy of the day painting
+let ocKey='',gc=null,castleLit=true;   // the tinted castle is rebuilt only when its colours change; gc: grey copy of the day painting
 function greyDay(w,h){   // made once: the day castle in greys, same shape and edges
   gc=document.createElement('canvas');gc.width=w;gc.height=h;const q=gc.getContext('2d');
   q.drawImage(cDay,0,0,w,h);q.globalCompositeOperation='saturation';q.fillStyle='#808080';q.fillRect(0,0,w,h);
@@ -182,7 +182,8 @@ function drawCastleImg(c,P,day,night,warm,t){
   // weather greys and darkens the day painting by the same amounts wxPal uses for the rest of the scene
   const g=wxV[1],wg=Math.round(Math.min(1,g*.9+wxV[3]*.25)*255)/255,wd=Math.round(g*(.2+.12*day)*255)/255;
   const k=rgb(P[4])+rgb(P[5],.38*warm*da)+rgb(P[6])+da+dOk+'|'+wg+'|'+wd;
-  if(k!==ocKey){ocKey=k;
+  const changed=k!==ocKey;
+  if(changed){ocKey=k;
   o.globalAlpha=1;o.globalCompositeOperation='source-over';o.clearRect(0,0,w,h);
   o.drawImage(cShape,0,0,w,h);o.globalCompositeOperation='source-in';o.fillStyle=rgb(P[4]);o.fillRect(0,0,w,h); // night silhouette in scene colour
   o.globalCompositeOperation='source-over';
@@ -195,6 +196,9 @@ function drawCastleImg(c,P,day,night,warm,t){
   o.fillStyle=rgb(P[6],.16);o.fillRect(0,0,w,h);                      // a touch of distance haze
   o.globalCompositeOperation='source-over';
   }
+  // castle canvas: redrawn when the castle changed, after a re-fit, and every frame while its window lights flicker
+  if(!fitBand(castleB)&&!changed&&!(night>.01)&&!castleLit)return;
+  wipe(castleB);castleLit=night>.01;
   c.drawImage(oc,CX,CY,CW,CH);
   if(night>.01){
     c.globalAlpha=night*clamp(.78+.22*noise(t*2.1));if(ready(cLa))c.drawImage(cLa,CX,CY,CW,CH);
@@ -214,7 +218,22 @@ function useLayer(c,L,key,paint){
   if(key!==L.key){L.key=key;const x=L.ctx;x.save();x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,L.cv.width,L.cv.height);x.restore();paint(x)}
   c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(L.cv,0,L.row);c.restore();
 }
-const skyL=layer(-1e9),farL=layer(Math.min(170,...far.map(p=>p[1]))-2),hillL=layer(Math.min(...mid.map(p=>p[1]))-2),shadeL=layer(Math.min(...mid.map(p=>p[1]))-16);
+const skyL=layer(-1e9),farL=layer(Math.min(170,...far.map(p=>p[1]))-2);
+/* ---------- stacked canvases above the sky ----------
+   The castle, the hills (with grass and edge shade) and the front weather each have a canvas of their own, stacked in
+   the same order they used to be drawn in. They are redrawn only when they change (castle: colours, or its window
+   lights at night; hills: colours; weather: while there is any), and the phone stacks them on screen for free.
+   Each covers only its own area, lined up with the sky canvas's pixels, so the picture is the same as before. */
+function band(id,x0,y0,x1,y1){const cv=document.createElement('canvas');cv.id=id;cv.style.pointerEvents='none';return{cv,ctx:cv.getContext('2d'),x0,y0,x1,y1,gen:-1,key:null,on:false}}
+function fitBand(B){   // (re)size to the sky's pixel grid after every re-fit; true when it was (re)made
+  if(B.gen===skyGen)return false;B.gen=skyGen;B.key=null;B.on=true;
+  const d=skyD,y0=B.y0==='top'?-SKYX:B.y0,px0=Math.floor(B.x0*d),py0=Math.floor((y0+SKYX)*d),px1=Math.ceil(B.x1*d),py1=Math.ceil((B.y1+SKYX)*d),st=B.cv.style;
+  B.cv.width=Math.max(1,px1-px0);B.cv.height=Math.max(1,py1-py0);
+  st.left=px0/d+'px';st.top=(py0/d-SKYX)+'px';st.width=(px1-px0)/d+'px';st.height=(py1-py0)/d+'px';
+  B.ctx.setTransform(d,0,0,d,-px0,SKYX*d-py0);return true}
+function wipe(B){const x=B.ctx;x.save();x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,B.cv.width,B.cv.height);x.restore()}
+const castleB=band('skyCastle',CX-6,CY-2,CX+CW+6,CY+CH+2),hillB=band('skyHills',0,Math.min(...mid.map(p=>p[1]))-16,W,H),frontB=band('skyFront',0,'top',W,H);   // 'top': from the very top of the sky (above the notch too)
+sky.after(castleB.cv,hillB.cv,frontB.cv);
 /* ---------- drawing ---------- */
 function smoothRidge(c,pts,base){c.beginPath();c.moveTo(pts[0][0],base);c.lineTo(pts[0][0],pts[0][1]);
   for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];c.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2)}
@@ -327,19 +346,21 @@ function drawSun(c,x,y,a,warm,t){
 }
 function drawHills(c,P,t,day){
   const g0=rgb(mix(P[3],[190,255,140],.22*day+.05)),g1=rgb(P[3]),g2=rgb(mix(P[3],[8,4,16],.92));
-  useLayer(c,hillL,g0+g1+g2,x=>{x.beginPath();x.moveTo(-20,H);for(let i=-20;i<=W+20;i+=6)x.lineTo(i,ridgeY(i));x.lineTo(W+20,H);x.closePath();
-    const q=x.createLinearGradient(0,255,0,330);q.addColorStop(0,g0);q.addColorStop(.3,g1);q.addColorStop(1,g2);x.fillStyle=q;x.fill()});
-  const dk=rgb(mix(P[3],[0,0,0],.3)),lt=rgb(mix(P[3],[230,255,180],.18*day+.04));
+  const dk=rgb(mix(P[3],[0,0,0],.3)),lt=rgb(mix(P[3],[230,255,180],.18*day+.04)),key=g0+g1+g2+dk+lt;
+  if(!fitBand(hillB)&&key===hillB.key)return;   // unchanged: the hills canvas already shows it
+  hillB.key=key;wipe(hillB);
+  c.beginPath();c.moveTo(-20,H);for(let i=-20;i<=W+20;i+=6)c.lineTo(i,ridgeY(i));c.lineTo(W+20,H);c.closePath();
+  const q=c.createLinearGradient(0,255,0,330);q.addColorStop(0,g0);q.addColorStop(.3,g1);q.addColorStop(1,g2);c.fillStyle=q;c.fill();
   c.lineWidth=1.1;c.lineCap='round';
-  // F5: all dark blades in one path, all light blades in another (two strokes instead of one per blade)
+  // F5: all dark blades in one path, all light blades in another (two strokes instead of one per blade); still grass
   for(const d of [true,false]){c.strokeStyle=d?dk:lt;c.beginPath();
-    for(const b of blades){if(b.d!==d)continue;const y=b.y,sw=Math.sin(t*1.3+b.p)*1.2;
-      c.moveTo(b.x,y);c.quadraticCurveTo(b.x+b.l*.5,y-b.h*.6,b.x+b.l+sw,y-b.h)}
+    for(const b of blades){if(b.d!==d)continue;const y=b.y;
+      c.moveTo(b.x,y);c.quadraticCurveTo(b.x+b.l*.5,y-b.h*.6,b.x+b.l,y-b.h)}
     c.stroke()}
   // shadow toward the edges so the grass sinks into the dark frame
-  useLayer(c,shadeL,'edge',c=>{c.save();c.beginPath();c.moveTo(-20,H);for(let x=-20;x<=W+20;x+=6)c.lineTo(x,ridgeY(x)-14);c.lineTo(W+20,H);c.closePath();c.clip();
+  c.save();c.beginPath();c.moveTo(-20,H);for(let x=-20;x<=W+20;x+=6)c.lineTo(x,ridgeY(x)-14);c.lineTo(W+20,H);c.closePath();c.clip();
   const sh=c.createLinearGradient(0,0,W,0);sh.addColorStop(0,'rgba(8,4,16,.7)');sh.addColorStop(.35,'rgba(8,4,16,0)');sh.addColorStop(.72,'rgba(8,4,16,0)');sh.addColorStop(.9,'rgba(8,4,16,.6)');sh.addColorStop(1,'rgba(8,4,16,.8)');
-  c.fillStyle=sh;c.fillRect(0,200,W,H);c.restore()});   // never changes colour: redrawn only after a re-fit
+  c.fillStyle=sh;c.fillRect(0,200,W,H);c.restore();
 }
 /* flyers */
 const fly=[];let nextSpawn=2;
@@ -842,10 +863,14 @@ function draw(){
   const birdCol=rgb(mix([40,30,60],[20,10,35],warm));
   for(const f of fly){if(f.k==='b')drawBird(c,f,t,birdCol);else drawDragon(c,f,t,dt,P)}
   // castle and hills
-  if(ready(cShape))drawCastleImg(c,P,day,night,warm,t);else drawCastle(c,P,day*(.5+.5*warm)+.15,night,t);
-  drawHills(c,P,t,day);
-  if(wxV[4]>.01){g=c.createLinearGradient(0,60,0,290);g.addColorStop(0,rgb(wxFogC,.1*wxV[4]));g.addColorStop(1,rgb(wxFogC,.5*wxV[4]));c.fillStyle=g;c.fillRect(0,60,W,H-60)}   // mist in front of the castle too
-  wxFogBanks(c,false,t,dt);wxFall(c,dt,night);
+  if(ready(cShape))drawCastleImg(castleB.ctx,P,day,night,warm,t);
+  else{fitBand(castleB);wipe(castleB);castleLit=true;drawCastle(castleB.ctx,P,day*(.5+.5*warm)+.15,night,t)}   // until the picture loads: the drawn castle, every frame
+  drawHills(hillB.ctx,P,t,day);
+  // front weather (mist, fog, rain, snow): its own canvas, drawn while there is any, wiped once when it ends
+  const fNeed=wxV[4]>.01||Math.round(wxDrops.length*wxV[2])>0||Math.round(wxFlakes.length*wxV[3])>0;
+  if(fitBand(frontB)||fNeed||frontB.on){const fc=frontB.ctx;wipe(frontB);frontB.on=fNeed;
+    if(fNeed){if(wxV[4]>.01){g=fc.createLinearGradient(0,60,0,290);g.addColorStop(0,rgb(wxFogC,.1*wxV[4]));g.addColorStop(1,rgb(wxFogC,.5*wxV[4]));fc.fillStyle=g;fc.fillRect(0,60,W,H-60)}   // mist in front of the castle too
+      wxFogBanks(fc,false,t,dt);wxFall(fc,dt,night)}}
   // candle
   const auto=alt<.06?1:0;
   if(auto!==autoPrev){override=null;pkOverride=null;autoPrev=auto} // a manual choice lasts until the next sunset or sunrise
