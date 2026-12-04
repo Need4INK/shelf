@@ -8,7 +8,7 @@ const CoverPhoto = (() => {
     if (css) return; css = true;
     const s = document.createElement('style');
     s.textContent = `#cph{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% 0%,#3a1838 0%,#1a0a1e 55%,#0e0416 100%);
- padding:calc(env(safe-area-inset-top,0px) + 12px) 16px calc(env(safe-area-inset-bottom,0px) + 16px);color:#f3e3c3;font:17px/1.4 "EB Garamond",Georgia,serif;touch-action:none;-webkit-user-select:none;user-select:none}
+ padding:calc(var(--sat,env(safe-area-inset-top,0px)) + 12px) 16px calc(var(--sab,env(safe-area-inset-bottom,0px)) + 16px);color:#f3e3c3;font:17px/1.4 "EB Garamond",Georgia,serif;touch-action:none;-webkit-user-select:none;user-select:none}
 #cph h2{margin:0;text-align:center;font:italic 32px/1.15 "IM Fell English",Georgia,serif;color:#f1cf7c;text-shadow:0 0 14px rgba(255,180,80,.3),0 2px 2px #000}
 #cph p{margin:2px 0 10px;text-align:center;font-size:15px;opacity:.8}
 /* the photo sits in the app's gold frame on dark wood (frame drawn over the photo's edge) */

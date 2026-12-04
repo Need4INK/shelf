@@ -3,7 +3,7 @@
 (() => {
   const KEY = 'shelf.undo', SHOW = 6000;
   const css = document.createElement('style');
-  css.textContent = `#undo{position:fixed;left:50%;bottom:calc(171px / 851 * 824 * var(--S,.4577) + env(safe-area-inset-bottom,0px) + 14px);z-index:20;
+  css.textContent = `#undo{position:fixed;left:50%;bottom:calc(171px / 851 * 824 * var(--S,.4577) + var(--sab,env(safe-area-inset-bottom,0px)) + 14px);z-index:20;
  transform:translate(-50%,12px);opacity:0;transition:opacity .25s,transform .25s;display:flex;align-items:center;gap:14px;max-width:calc(100% - 32px);
  padding:8px 8px 8px 18px;border-radius:999px;background:rgba(26,8,30,.96);border:1.5px solid rgba(232,190,140,.55);box-shadow:0 8px 20px rgba(0,0,0,.6);
  font:400 16px "EB Garamond",Georgia,serif;color:#f3e3c3}

@@ -9,7 +9,7 @@ function setOp(el,v){if(v<=0?el._op!==0:!(Math.abs(v-el._op)<.01)){el._op=v<=0?0
 const sx=sky.getContext('2d'),fx=fl.getContext('2d');
 let S=1,SKYX=0,skyD=1,skyGen=0;   // skyGen: bumped on every re-fit so the cached backdrop layers are redrawn at the new size
 // the stage starts below the iPhone's notch / Dynamic Island; the sky colour fills the strip above it
-const probe=document.createElement('div');probe.style.cssText='position:fixed;top:0;height:env(safe-area-inset-top,0px);width:0;visibility:hidden';document.body.appendChild(probe);
+const probe=document.createElement('div');probe.style.cssText='position:fixed;top:0;height:var(--sat,env(safe-area-inset-top,0px));width:0;visibility:hidden';document.body.appendChild(probe);
 
 /* the three cards share the space between the round-button bar and the tab bar, on any phone */
 function layoutCards(){

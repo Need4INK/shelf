@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>if(top===self&&Math.min(screen.width,screen.height)>=600)location.replace('frame.html#'+encodeURIComponent((location.pathname.split('/').pop()||'index.html')+location.search+location.hash))</script>   <!-- iPad/laptop: shown inside an iPhone-sized screen, see frame.html -->
+<script>if(top!==self){try{if(/frame\.html$/.test(parent.location.pathname))document.documentElement.style.cssText+=';--sat:47px;--sab:34px'}catch(e){}}else if(Math.min(screen.width,screen.height)>=600)location.replace('frame.html#'+encodeURIComponent((location.pathname.split('/').pop()||'index.html')+location.search+location.hash))</script>   <!-- iPad/laptop: shown inside an iPhone-sized screen, see frame.html -->
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}html.intro-on{background:radial-gradient(52.6% 95.7% at 50% 46%,#faf7ff,#beb0dc) #faf7ff;min-height:100vh}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0e0416">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="home-213">
+<meta name="app-version" content="home-214">
 <script>if(/^#perf/.test(location.hash))document.write('<script src="perf.js"><\/script>')</script>   <!-- hidden measuring mode, see perf.js -->
 <script>try{document.documentElement.classList.add(sessionStorage.getItem('intro.shown')==='1'?'back':'intro-on')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
@@ -41,7 +41,7 @@
 <link rel="stylesheet" href="home.css">
 <link rel="preload" href="fonts/IMFellEnglishItalic.woff2" as="font" type="font/woff2" crossorigin>
 <script>(function(){
-  const p=document.createElement('div');p.style.cssText='position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none';
+  const p=document.createElement('div');p.style.cssText='position:fixed;top:0;left:0;width:0;height:var(--sat,env(safe-area-inset-top,0px));visibility:hidden;pointer-events:none';
   document.documentElement.appendChild(p);
   const fit=()=>document.documentElement.style.setProperty('--S',Math.max(innerWidth/852,(innerHeight-(p.offsetHeight||0))/1810));
   fit();addEventListener('resize',fit);

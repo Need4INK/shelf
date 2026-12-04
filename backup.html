@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>if(top===self&&Math.min(screen.width,screen.height)>=600)location.replace('frame.html#'+encodeURIComponent((location.pathname.split('/').pop()||'index.html')+location.search+location.hash))</script>   <!-- iPad/laptop: shown inside an iPhone-sized screen, see frame.html -->
+<script>if(top!==self){try{if(/frame\.html$/.test(parent.location.pathname))document.documentElement.style.cssText+=';--sat:47px;--sab:34px'}catch(e){}}else if(Math.min(screen.width,screen.height)>=600)location.replace('frame.html#'+encodeURIComponent((location.pathname.split('/').pop()||'index.html')+location.search+location.hash))</script>   <!-- iPad/laptop: shown inside an iPhone-sized screen, see frame.html -->
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="backup-46">
+<meta name="app-version" content="backup-47">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,7 +14,7 @@
 <style>
 html,body{margin:0;min-height:100%;background:#0e0416;color:#f1dcc0;font:17px "EB Garamond",Georgia,serif}
 body{min-height:100vh;box-sizing:border-box;background:radial-gradient(ellipse at 50% 0%,#3a1838 0%,#1a0a1e 55%,#0e0416 100%) fixed;
- padding:calc(env(safe-area-inset-top,0px) + 14px) 22px calc(env(safe-area-inset-bottom,0px) + 140px)}
+ padding:calc(var(--sat,env(safe-area-inset-top,0px)) + 14px) 22px calc(var(--sab,env(safe-area-inset-bottom,0px)) + 140px)}
 .back{color:#e8c890;text-decoration:none;font-size:17px;opacity:.85}
 h1{font:italic 40px/1.1 "IM Fell English",Georgia,serif;color:#f1cf7c;text-shadow:0 0 14px rgba(255,180,80,.3),0 2px 2px #000;margin:2px 0 0;text-align:center}
 .sub{text-align:center;opacity:.75;font-size:17px;margin:0 0 4px}
@@ -59,14 +59,14 @@ h1{font:italic 40px/1.1 "IM Fell English",Georgia,serif;color:#f1cf7c;text-shado
 .credit{margin:22px 0 6px;text-align:center;font-size:13px;opacity:.55}.credit a{color:inherit}
 .card .one{margin:0 0 14px;text-align:center;font-size:19px;color:#f1cf7c}
 .card .one.bad{color:#ff9a8a}
-#tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding-bottom:env(safe-area-inset-bottom,0px);
- background:linear-gradient(transparent,#0d0310 calc(100% - env(safe-area-inset-bottom,0px)))}
+#tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding-bottom:var(--sab,env(safe-area-inset-bottom,0px));
+ background:linear-gradient(transparent,#0d0310 calc(100% - var(--sab,env(safe-area-inset-bottom,0px))))}
 #tabbar .in{position:relative;width:calc(824px * var(--S,.4577));margin:0 auto}
 #tabbar img{display:block;width:100%;height:auto;pointer-events:none}
-#tabbar .tb{position:absolute;top:8%;width:22%;height:calc(92% + env(safe-area-inset-bottom,0px));-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;cursor:pointer}
+#tabbar .tb{position:absolute;top:8%;width:22%;height:calc(92% + var(--sab,env(safe-area-inset-bottom,0px)));-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;cursor:pointer}
 #tabbar .barbook{position:absolute;left:19.21%;width:61.57%;height:auto;bottom:23.98%;pointer-events:none}
 #tabbar .bookmagic{position:absolute;left:-1.6%;width:103.2%;bottom:23.98%;pointer-events:none}
-#tabbar .bookhit{position:absolute;left:34.6%;width:30.8%;bottom:calc(0px - env(safe-area-inset-bottom,0px));height:calc(98% + env(safe-area-inset-bottom,0px));-webkit-tap-highlight-color:transparent;cursor:pointer}
+#tabbar .bookhit{position:absolute;left:34.6%;width:30.8%;bottom:calc(0px - var(--sab,env(safe-area-inset-bottom,0px)));height:calc(98% + var(--sab,env(safe-area-inset-bottom,0px)));-webkit-tap-highlight-color:transparent;cursor:pointer}
 #tabbar .tb:active{background:radial-gradient(closest-side,rgba(255,170,90,.38),transparent)}
 </style>
 <style>/* Same as the Library: the page itself never moves or bounces; the header stays put and the rest scrolls
@@ -74,17 +74,17 @@ h1{font:italic 40px/1.1 "IM Fell English",Georgia,serif;color:#f1cf7c;text-shado
 html{height:100%;overflow:hidden;overscroll-behavior:none;background:radial-gradient(ellipse at 50% 0%,#3a1838 0%,#1a0a1e 55%,#0e0416 100%)}
 body{height:100vh;min-height:0;box-sizing:border-box;overflow:hidden;padding-bottom:0;background:none}
 #scroll{position:fixed;left:0;right:0;top:var(--top,150px);bottom:0;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none;
- padding-bottom:calc(171px / 851 * 824 * var(--S,.4577) + env(safe-area-inset-bottom,0px) + 24px);
+ padding-bottom:calc(171px / 851 * 824 * var(--S,.4577) + var(--sab,env(safe-area-inset-bottom,0px)) + 24px);
  -webkit-mask-image:linear-gradient(transparent 0,rgba(0,0,0,.35) 14px,#000 38px);mask-image:linear-gradient(transparent 0,rgba(0,0,0,.35) 14px,#000 38px)}
 /* always a little scrollable, so a swipe never falls through to the page */
 #scroll::before{content:"";float:left;width:1px;margin-right:-1px;height:calc(100% + 1px)}
 body{padding:0}
-#hdr{padding:calc(env(safe-area-inset-top,0px) + 14px) 22px 0}
+#hdr{padding:calc(var(--sat,env(safe-area-inset-top,0px)) + 14px) 22px 0}
 #hdr .rule{margin-bottom:0}
 #scroll main{max-width:640px;margin:0 auto;padding:24px 22px 0}
 </style>
 <script>(function(){
-  const p=document.createElement('div');p.style.cssText='position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none';
+  const p=document.createElement('div');p.style.cssText='position:fixed;top:0;left:0;width:0;height:var(--sat,env(safe-area-inset-top,0px));visibility:hidden;pointer-events:none';
   document.documentElement.appendChild(p);
   const fit=()=>document.documentElement.style.setProperty('--S',Math.max(innerWidth/852,(innerHeight-(p.offsetHeight||0))/1810));
   fit();addEventListener('resize',fit);

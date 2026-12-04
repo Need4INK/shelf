@@ -65,7 +65,7 @@
     if(off.length)out.push(`  off-screen pictures redrawn: ${off.length}, ${Math.round(off.reduce((x,[,r])=>x+r.calls,0)/T)} calls/s`);
     const txt=out.join('\n');
     const d=document.createElement('div');
-    d.style.cssText='position:fixed;inset:10px;z-index:99999;background:#000e;color:#cfc;font:11px/1.35 ui-monospace,monospace;padding:calc(env(safe-area-inset-top) + 8px) 10px 10px;overflow:auto;white-space:pre-wrap;border-radius:10px';
+    d.style.cssText='position:fixed;inset:10px;z-index:99999;background:#000e;color:#cfc;font:11px/1.35 ui-monospace,monospace;padding:calc(var(--sat,env(safe-area-inset-top)) + 8px) 10px 10px;overflow:auto;white-space:pre-wrap;border-radius:10px';
     const b=(t,fn)=>{const x=document.createElement('button');x.textContent=t;x.style.cssText='font:14px system-ui;margin:0 8px 10px 0;padding:6px 12px';x.onclick=fn;d.appendChild(x)};
     b('Copy',()=>navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>{d.firstChild.textContent='Copied'}));
     b('Again',()=>location.reload());b('Close',()=>d.remove());
@@ -81,7 +81,7 @@
     if(hour&&window.__preview)window.__preview(HOURS[hour]);
     if(wx&&typeof Weather!=='undefined'){const i=Weather.NAMES.indexOf(wx);if(i>=0)try{wxDemo=i}catch(e){}}
     const tag=document.createElement('div');
-    tag.style.cssText='position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 4px);z-index:99999;font:11px ui-monospace,monospace;color:#cfc;background:#000a;padding:2px 6px;border-radius:6px;pointer-events:none';
+    tag.style.cssText='position:fixed;right:8px;top:calc(var(--sat,env(safe-area-inset-top)) + 4px);z-index:99999;font:11px ui-monospace,monospace;color:#cfc;background:#000a;padding:2px 6px;border-radius:6px;pointer-events:none';
     document.body.appendChild(tag);
     let left=3;tag.textContent='settling '+left;
     const tick=setInterval(()=>{left--;
