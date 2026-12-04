@@ -33,7 +33,6 @@ function renderLatest(){
   const b=newestBook();
   const title=b?(b.title||'Untitled'):'No books yet';
   const tEl=document.getElementById('laTitle');tEl.textContent=title;
-  tEl.style.fontSize='';let fs=35;while(tEl.scrollWidth>tEl.clientWidth&&fs>27){tEl.style.fontSize=--fs+'px'}   // long titles shrink a little, then …
   document.getElementById('laAuthor').textContent=b?((b.authors||[]).join(', ')||'Unknown author'):'Add your first book';
   document.getElementById('laWhen').textContent=b?whenText(b.added):'';
   setBook(document.getElementById('laBook'),b?{...b,title}:null);
@@ -76,7 +75,6 @@ function renderWish(){
   if(sug&&wishId==='sug')b={title:sug.t,authors:sug.a};
   const title=b?(b.title||'Untitled'):'No wishes yet';
   const tEl=document.getElementById('wiTitle');tEl.textContent=title;
-  tEl.style.fontSize='';let fs=35;while(tEl.scrollWidth>tEl.clientWidth&&fs>27){tEl.style.fontSize=--fs+'px'}
   document.getElementById('wiAuthor').textContent=b?((b.authors||[]).join(', ')||'Unknown author'):'Add a book to your wishlist';
   document.getElementById('wiNote').textContent=b?(wishId==='sug'?'Trending now':'On your wishlist'):'';
   const el=document.getElementById('wiBook');
@@ -144,7 +142,7 @@ if(document.fonts)document.fonts.ready.then(()=>{const q=document.getElementById
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)showQuote()});
 
 /* ---------- offline + auto-update ---------- */
-const APP_VERSION='home-238';
+const APP_VERSION='home-239';
 // fetch fresh copies of the saved pictures in the background; a picture is swapped only once its new copy
 // has fully arrived, and unchanged ones are left alone (the server answers 'not changed' cheaply).
 // Resolves true if any picture actually changed.

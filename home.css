@@ -73,18 +73,18 @@ html.ready,html.ready body{background:var(--skyTop,#0e0416)}   /* the sky colour
 #nook .hd{left:33px;top:10px}
 #genres .hd{left:36.6px;top:-40.2px}
 #nook .hd,#genres .hd{color:#f1cf7c;text-shadow:0 2px 3px rgba(0,0,0,.8)}
-.la-when{left:233px;top:68.7%;width:340px;font-size:26px;font-style:italic;color:#6a3a2a}
+.la-when{left:233px;top:68.7%;width:340px;font-size:26px;font-style:italic;color:#6a3a2a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #reading .bk{position:absolute;left:65px;top:25.2%;width:var(--bk,143px)}
 
 #nook{left:27px!important;top:954.6px;width:796px;height:228px;border-radius:33px;overflow:hidden;z-index:3;touch-action:none;
  background:url(img/nook_fg.webp) right center/auto 100% no-repeat,url(img/nook_bg.webp) center/100% 100% no-repeat;
  filter:drop-shadow(0 4px 8px rgba(0,0,0,.55));font-family:"EB Garamond",Georgia,serif;color:#2a1410}
-/* You might like: a trending or wishlist book, laid out like Latest Addition (same spots on the card) */
+/* You might like: a trending or wishlist book, laid out like Latest Addition (same spots on the card). Titles: always 35px on both cards, too long → … */
 #nook>*{position:absolute}
 #nook .bk{left:38px;top:24.3%;width:var(--bk,143px)}
 #nook .hi{filter:drop-shadow(0 0 1.5px rgba(241,207,124,.9)) drop-shadow(0 0 6px rgba(241,207,124,.35))}
 #nook .cr-title,#nook .cr-author,#nook .la-when{width:245px;text-shadow:0 2px 3px rgba(0,0,0,.8)}
-#nook .cr-title{left:205px;top:35.7%;color:#f6e2b0}#nook .cr-author{left:206px;top:54.6%;color:#e6cfa2}#nook .la-when{left:206px;top:71.2%;color:#c9a3c4}
+#nook .cr-title{width:340px;left:205px;top:35.7%;color:#f6e2b0}#nook .cr-author{left:206px;top:54.6%;color:#e6cfa2}#nook .la-when{left:206px;top:71.2%;color:#c9a3c4}
 #genres{left:23.4px!important;top:1192.6px;width:803.2px;height:238.8px;box-sizing:border-box;z-index:3;
  border-style:solid;border-width:50.2px 0 20.1px;border-image:url(img/genres_bg.webp) 77 0 31 0 fill stretch;
  font-family:"EB Garamond",Georgia,serif;color:#fbf1da}
