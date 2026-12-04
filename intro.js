@@ -85,7 +85,7 @@
     { dx: 0.064, dy: 0.012, rot: 10.2, scale: 1 },
     { dx: 0.030, dy: -0.091, rot: -9.4, scale: 2 }      // the last word
   ];
-  const SIZE = 1.25;         // the words' size (the original's × this)
+  const SIZE = 1.44;         // the words' size (the original's × this)
   const FUZZ = 0.9;          // how soft the smoke letters are
   const FONT = '"IM Fell English", "Palatino Linotype", Georgia, serif';
   const font = px => `italic 600 ${px.toFixed(2)}px ${FONT}`;
@@ -442,9 +442,36 @@
     return true;
   }
 
+  /* ---------- the strip under the clock and battery ----------
+     In the Home Screen app that strip shows the page's own colour, not the intro, so (as the original
+     did) it follows the mist: mist lavender ↔ dark, or ↔ the sky's colour at the end. Written only when
+     it changes, at most 20 times a second. */
+  const MIST_TOP = [190, 176, 220], DARK = [14, 4, 22];
+  let bgCol = '', bgAt = -1e9;
+  function stripColour(f, to) {          // f 1 = mist, 0 = `to`
+    const now = performance.now();
+    if (now - bgAt < 50 && f > 0.001 && f < 0.999) return;
+    const c = to.map((v, i) => Math.round(v + (MIST_TOP[i] - v) * f)), col = `rgb(${c})`;
+    if (col === bgCol) return;
+    bgCol = col; bgAt = now;
+    root.style.setProperty('background', col, 'important');
+    if (document.body) document.body.style.setProperty('background', col, 'important');
+  }
+  function stripReset() {
+    root.style.removeProperty('background');
+    if (document.body) document.body.style.removeProperty('background');
+    bgCol = '';
+  }
+  function skyTop() {                    // Home's sky colour at the top, as [r, g, b]
+    const v = getComputedStyle(root).getPropertyValue('--skyTop').trim(), m = v.match(/\d+(\.\d+)?/g);
+    if (m && m.length >= 3 && v.startsWith('rgb')) return m.slice(0, 3).map(Number);
+    if (/^#[0-9a-f]{6}$/i.test(v)) return [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16));
+    return DARK;
+  }
+
   /* ---------- clock ---------- */
   let T = 0, last = 0, smooth = 0, raf = 0;
-  let done = false, opening = true, phase = 'words', clearAt = -1, wordsAt = 0, waiting = null, words = null;
+  let sky = null, done = false, opening = true, phase = 'words', clearAt = -1, wordsAt = 0, waiting = null, words = null;
 
   function frame(now) {
     if (ip) {
@@ -462,9 +489,10 @@
     if (phase === 'words') {
       if (opening) {
         const p = T / CFG.mistClear;
-        if (p < 1) mistClear(p, puffs);
+        if (p < 1) { mistClear(p, puffs); stripColour(Math.pow(1 - p, 2), DARK); }
         else {
           opening = false;
+          stripReset();
           mistStart(0);
           mc.style.visibility = 'hidden';
           root.classList.add('misted');
@@ -490,6 +518,7 @@
           }
           const c = clamp((T - coverAt) / CFG.cover, 0, 1);
           mistCover(c, endPuffs);
+          stripColour(c * c, DARK);
           if (c >= 1) {
             // the screen is all mist: show Home under it now, so its first drawing is never seen
             phase = 'hold';
@@ -508,7 +537,9 @@
     } else {
       const q = clamp((T - clearAt) / CFG.clear, 0, 1);
       if (q >= 1) { finish(); return; }
-      mistClear(q * q * (2 - q), endPuffs);   // eases in, so it starts from rest
+      const e = q * q * (2 - q);               // eases in, so it starts from rest
+      mistClear(e, endPuffs);
+      stripColour(Math.pow(1 - e, 2), sky || (sky = skyTop()));
     }
     raf = requestAnimationFrame(frame);
   }
@@ -518,6 +549,7 @@
     done = true;
     cancelAnimationFrame(raf);
     ov.remove();
+    stripReset();
     root.classList.remove('spell-on', 'misted');
     if (ip) { ip.mark('intro gone'); setTimeout(perfReport, 400); }
   }
