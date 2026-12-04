@@ -15,4 +15,5 @@ Performance plan (F1–F18) done Dec 2026; review: https://claude.ai/artifact/A2
 
 ## Measuring the intro
 Open https://need4ink.github.io/shelf/#introperf in a new Safari tab (Low Power Mode off: it caps Safari at 30 fps). A report lists slow frames and what happened just before; Copy, paste into chat. Measure before guessing.
+Steady-state cost (loops, canvases redrawn): `index.html#perf`, `#perf-night`, `#perf-day-storm-60`, `library.html#perf` (see perf.js). Same Copy/paste flow; compare reports with each other.
 Found Dec 2026 (home-187): the launch stutter was Home's 0.45 s fade-in under the opaque intro. Keep big Home changes (fades, reveals) out of the intro: they cost frames and nobody sees them.
