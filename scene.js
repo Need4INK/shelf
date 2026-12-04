@@ -802,6 +802,12 @@ let scrubbing=false;
 window.__preview=(h,freeze=true)=>{mode='demo';demoH=h;scrubbing=freeze;const d=new Date();d.setHours(h|0,Math.round(h%1*60),0,0);simMs=d.getTime()}; // for screenshots only
 window.__weather=v=>{if(v)for(let k=0;k<6;k++)wxV[k]=wxT[k]=v[k];return wxV.slice()};   // tests: force a look (until the forecast moves on)
 const DEMO_SPEED=24/60; // a full day in 1 minute
+// the wand's fast day (running or paused) survives a trip to another page, even when Safari reloads Home on the way back
+const DAY_KEY='home.fastDay';
+try{const s=JSON.parse(sessionStorage.getItem(DAY_KEY)||'null');sessionStorage.removeItem(DAY_KEY);
+  if(s&&s.c){mode='demo';demoH=s.h;simMs=s.m;scrubbing=s.p;wandCycle=true;cycleLeft=s.l}}catch(e){}
+const saveDay=()=>{try{if(wandCycle&&mode==='demo')sessionStorage.setItem(DAY_KEY,JSON.stringify({c:1,h:demoH,m:simMs,p:scrubbing,l:cycleLeft}));else sessionStorage.removeItem(DAY_KEY)}catch(e){}};
+addEventListener('pagehide',saveDay);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveDay()});
 
 let lastFrame=0,raf=0,lastSkyTop='';
 function frame(){
