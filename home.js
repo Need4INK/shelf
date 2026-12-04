@@ -47,10 +47,10 @@ function sugList(){const c=sugGet('suggest.cache',null);return c&&c.v===2&&Date.
 function sugFree(){const l=sugList();if(!l.length)return l;const hid=new Set(sugGet('suggest.hidden',[])),isb=new Set(),tit=new Set();
   BOOKS.forEach(b=>{if(b.isbn13)isb.add(b.isbn13);if(b.isbn10)isb.add(b.isbn10);const t=sugPlain(b.title);if(t)tit.add(t)});
   return l.filter(s=>!hid.has(s.k)&&!s.i.some(i=>isb.has(i))&&!tit.has(sugPlain(s.t)))}
-// once a day, a few seconds after Home is up (failed tries wait an hour); the card picks it up on the next Home visit
+// once a day, a few seconds after Home is up or when she comes back to it (failed tries wait 10 min); the card picks it up on the next Home visit
 function sugRefresh(){const day=new Date().toDateString(),c=sugGet('suggest.cache',null);
-  if(c&&c.v===2&&c.day===day||!navigator.onLine||Date.now()-sugGet('suggest.try',0)<36e5)return;sugSet('suggest.try',Date.now());
-  const one=s=>{const ctl=new AbortController();setTimeout(()=>ctl.abort(),8000);
+  if(c&&c.v===2&&c.day===day||!navigator.onLine||Date.now()-sugGet('suggest.try',0)<6e5)return;sugSet('suggest.try',Date.now());
+  const one=s=>{const ctl=new AbortController();setTimeout(()=>ctl.abort(),20000);
     return fetch('https://openlibrary.org/search.json?q='+encodeURIComponent('subject:'+s+' language:eng first_publish_year:['+(new Date().getFullYear()-5)+' TO *]')+'&sort=trending&limit=20&fields=key,title,author_name,cover_i,editions,editions.isbn',{signal:ctl.signal}).then(r=>r.ok?r.json():Promise.reject())};
   Promise.allSettled(SUG_SUBJ.map(one)).then(rs=>{const seen=new Set(),list=[];
     rs.forEach(r=>{if(r.status==='fulfilled')(r.value.docs||[]).forEach(d=>{if(!d.cover_i||!d.title||!d.key||seen.has(d.key))return;seen.add(d.key);
@@ -93,7 +93,7 @@ document.querySelectorAll('#reading .cr-title,#reading .cr-author,#reading .la-w
   const b=newestBook();if(b&&b.id)location.href='book.html?id='+encodeURIComponent(b.id)})});
 const booksP=loadBooks();if(window.__ip){__ip.mark('home.js runs');booksP.then(()=>__ip.mark('books loaded'),()=>{})}
 Store.onChange(loadBooks);{const ti=document.querySelector('#tabbar img');if(ti&&!ti.complete)ti.addEventListener('load',layoutCards);}layoutCards();if(document.fonts)document.fonts.ready.then(()=>{renderGenres();renderLatest();renderWish()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)backHome()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){backHome();setTimeout(sugRefresh,3000)}});
 
 /* ---------- show Home only when it's ready: pictures decoded, fonts, books (max 2.5 s; 15 s while the intro plays,
    so a first open on a slow connection keeps the closing mist up until the art is really in) ---------- */
@@ -144,7 +144,7 @@ if(document.fonts)document.fonts.ready.then(()=>{const q=document.getElementById
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)showQuote()});
 
 /* ---------- offline + auto-update ---------- */
-const APP_VERSION='home-222';
+const APP_VERSION='home-223';
 // fetch fresh copies of the saved pictures in the background; a picture is swapped only once its new copy
 // has fully arrived, and unchanged ones are left alone (the server answers 'not changed' cheaply).
 // Resolves true if any picture actually changed.
