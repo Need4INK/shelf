@@ -85,6 +85,16 @@
     { dx: 0.064, dy: 0.012, rot: 10.2, scale: 1 },
     { dx: 0.030, dy: -0.091, rot: -9.4, scale: 2 }      // the last word
   ];
+  // the pulse, like the old ripple but in smoke: the word breathes out (gather), then a smoke ring
+  // leaves it and spreads (fast out, slow settle), with a smaller echo ring just behind
+  const BREATH = { spread: 0.05, rise: 0.03, grow: 0.3, soften: 0.18 };   // breathing out, in letter heights
+  const RIPPLE = {
+    gather: 0.35,   // the word breathes out this long before each ring leaves
+    life: 2.6,      // one ring's life (a new one every CFG.pulsePer, so 2 are alive)
+    size: 1.0,      // how far a ring spreads (extra word-sizes)
+    alpha: 0.75,    // ring brightness
+    echo: 0.18      // the echo ring leaves this much later (0.6 the size, 0.55 the brightness)
+  };
   const FUZZ = 0.9;          // how soft the smoke letters are
   const GROWN = 1.14;        // a formed word's size (it gathers from 0.82 of this)
   const FONT = '"IM Fell English", "Palatino Linotype", Georgia, serif';
@@ -285,14 +295,26 @@
       scatter: fs * 0.56 * (0.65 + 0.35 * FUZZ), drift: fs * 0.024 * (0.65 + 0.35 * FUZZ),
       x: W * 0.5 + spec.dx * W, y: H * 0.5 + spec.dy * H, rot: spec.rot * Math.PI / 180
     };
-    // the formed word as 2 pictures, its smoke drifted one way and the other: cross-faded, it lives
-    const pad = maxR * 1.6 + m.drift;
+    // the formed word as pictures: A and B = at rest, its smoke drifted one way and the other
+    // (cross-faded, it lives); S1 and S2 = breathing out half and fully (the pulse cross-fades to them)
+    const pad = maxR * 1.6 * (1 + BREATH.grow) + m.drift + fs * (BREATH.spread + BREATH.rise);
     m.bw = m.hw + pad * 2; m.bh = m.hh + pad * 2;
-    m.A = canvas(m.bw * R, m.bh * R); m.B = canvas(m.bw * R, m.bh * R);
-    for (const [c, u] of [[m.A, 0], [m.B, Math.PI]]) {
-      const x = c.getContext('2d');
+    for (const [k, u, lvl] of [['A', 0, 0], ['B', Math.PI, 0], ['S1', Math.PI / 2, 0.5], ['S2', Math.PI * 1.5, 1]]) {
+      const c = m[k] = canvas(m.bw * R, m.bh * R), x = c.getContext('2d');
       x.setTransform(R, 0, 0, R, c.width / 2, c.height / 2);
-      smoke(x, m, 0, u, 1);
+      smoke(x, m, 0, u, 1, lvl);
+    }
+    // the word's smoke ring: an oval of round wisps around the letters, drawn once
+    m.rx = Math.max(fs * 0.6, (m.hw - fs * 0.6) / 2); m.ry = fs * 0.55;
+    const rr = fs * 0.12, rrand = rng(9001 + i * 313), per = Math.PI * (3 * (m.rx + m.ry) - Math.sqrt((3 * m.rx + m.ry) * (m.rx + 3 * m.ry)));
+    m.rw = (m.rx + rr * 2) * 2; m.rh = (m.ry + rr * 2) * 2;
+    m.ring = canvas(m.rw * R, m.rh * R);
+    const rg = m.ring.getContext('2d');
+    rg.setTransform(R, 0, 0, R, m.ring.width / 2, m.ring.height / 2);
+    for (let j = 0, n = Math.ceil(per / (rr * 0.3)); j < n; j++) {
+      const t = (j / n) * 6.283 + (rrand() - 0.5) * 0.08, d = 1 + (rrand() - 0.5) * 0.1, q = rr * (0.7 + rrand() * 0.6);
+      rg.globalAlpha = 0.3 + rrand() * 0.25;
+      rg.drawImage(wispSpr[j % 8], Math.cos(t) * m.rx * d - q, Math.sin(t) * m.ry * d - q, q * 2, q * 2);
     }
     // the poof: a cloud of lavender puffs around the word
     const prand = rng(7331 + i * 2111), N = 18, worldW = mw * (fs / sFs);
@@ -306,22 +328,47 @@
         r: 0.26 + prand() * 0.12, ph: prand() * 6.283, a: 0.36 + prand() * 0.2, s: poofSpr[j % 4] });
     }
     m.burst = pts.filter((p, j) => j % 3 === 0);    // a third of the wisps fly off in the poof
-    m.reach = Math.max(m.bw, m.bh) * 0.5 * GROWN * 1.12;
+    m.reach = Math.max(Math.max(m.bw, m.bh) * 0.5, m.rw * 0.5 * (0.9 + RIPPLE.size) * 1.2) * GROWN * 1.12;
     w.m = m;
     if (ip) ip.mark(`built word ${i + 1} (${(performance.now() - t0).toFixed(0)} ms)`, t0);
   }
-  // glow + smoke wisps; conv 1 = scattered, 0 = formed; u = which way the smoke has drifted
-  function smoke(x, m, conv, u, alpha) {
-    x.globalAlpha = alpha * 0.84;
-    x.drawImage(m.halo, -m.hw / 2, -m.hh / 2, m.hw, m.hh);
-    const sc = m.scatter * conv, dr = m.drift, grow = 1 + conv * 0.55;
+  // glow + smoke wisps; conv 1 = scattered, 0 = formed; u = which way the smoke has drifted;
+  // lvl = how far it has breathed out (0 rest, 1 full): each wisp spreads its own way, lifts and softens
+  function smoke(x, m, conv, u, alpha, lvl = 0) {
+    const hs = 1 + 0.1 * lvl;
+    x.globalAlpha = alpha * 0.84 * (1 - 0.25 * lvl);
+    x.drawImage(m.halo, -m.hw * hs / 2, -m.hh * hs / 2, m.hw * hs, m.hh * hs);
+    const sc = m.scatter * conv, dr = m.drift, grow = (1 + conv * 0.55) * (1 + BREATH.grow * lvl);
+    const out = m.fs * BREATH.spread * lvl, up = m.fs * BREATH.rise * lvl, fade = 1 - BREATH.soften * lvl;
     for (const p of m.pts) {
       const r = p.r * grow;
-      x.globalAlpha = clamp(alpha * p.a, 0, 1);
+      x.globalAlpha = clamp(alpha * p.a * fade, 0, 1);
       x.drawImage(p.s,
-        p.x + Math.cos(p.ang) * sc + Math.sin(u + p.ph) * dr - r,
-        p.y + Math.sin(p.ang) * sc + Math.cos(u + p.ph) * dr - r, r * 2, r * 2);
+        p.x + Math.cos(p.ang) * (sc + out * p.sp) + Math.sin(u + p.ph) * dr - r,
+        p.y + Math.sin(p.ang) * (sc + out * p.sp * 0.7) + Math.cos(u + p.ph) * dr - up * p.sp - r, r * 2, r * 2);
     }
+  }
+  // smoke rings leaving the word: born every pulsePer at gather; each ring = 1 picture
+  function ripples(m, tw, strength) {
+    const per = CFG.pulsePer, k = Math.floor(tw / per), big = 1 + 0.2 * strength;
+    const ring = (p, sz, al) => {
+      if (p <= 0 || p >= 1) return;
+      const e = 1 - (1 - p) * (1 - p) * (1 - p);                       // fast out, slow settle
+      const g = (0.9 + sz * e) * big;
+      wx.globalAlpha = clamp(RIPPLE.alpha * al * strength * Math.min(1, p * 6) * (1 - p) * (1 - p), 0, 1);
+      wx.drawImage(m.ring, -m.rw * g / 2, -m.rh * g / 2, m.rw * g, m.rh * g);
+    };
+    for (let j = k - 1; j <= k; j++) {
+      if (j < 0) continue;
+      const born = j * per + RIPPLE.gather;
+      ring((tw - born) / RIPPLE.life, RIPPLE.size, 1);
+      ring((tw - born - RIPPLE.echo) / (RIPPLE.life * 0.8), RIPPLE.size * 0.6, 0.55);
+    }
+  }
+  // how far the word has breathed out: swells over gather, eases back as its ring leaves
+  function breath(tw) {
+    const c = tw % CFG.pulsePer, G = RIPPLE.gather;
+    return c < G ? (1 - Math.cos(Math.PI * c / G)) / 2 : 1 - sm(0, CFG.pulsePer - G, c - G);
   }
 
   // words canvas: wipe only what was drawn last frame
@@ -353,22 +400,18 @@
         wx.scale(1 / sc, 1 / sc);
       } else {
         const t = age - CFG.form, tw = t - CFG.pulseAfter;
-        // the pulse: grows in, then a little stronger the longer the word waits
-        let pulse = 0;
+        // the pulse: eases in, then a little stronger the longer the word waits
+        let lvl = 0, strength = 0;
         if (w.tap == null && tw > 0) {
-          const amp = sm(0, 0.5, tw) * (1 + 0.4 * Math.min(1, tw / CFG.pulseGrow));
-          pulse = amp * (1 - Math.cos(tw * 6.283 / CFG.pulsePer)) / 2;
+          strength = sm(0, 0.5, tw) * (0.7 + 0.3 * Math.min(1, tw / CFG.pulseGrow));
+          lvl = strength * breath(tw);
         }
-        const sc = GROWN * (1 + 0.055 * pulse + 0.12 * s0), mix = (1 - Math.cos(t * 1.6)) / 2, a = 1 - s0;
+        const sc = GROWN * (1 + 0.12 * s0), mix = (1 - Math.cos(t * 1.6)) / 2, a = 1 - s0;
+        const rest = lvl <= 0.5 ? 1 - 2 * lvl : 0, s1 = lvl <= 0.5 ? 2 * lvl : 2 - 2 * lvl, s2 = lvl > 0.5 ? 2 * lvl - 1 : 0;
+        const pic = (c, k) => { if (k > 0.004) { wx.globalAlpha = a * k; wx.drawImage(c, -m.bw / 2, -m.bh / 2, m.bw, m.bh); } };
         wx.scale(sc, sc);
-        wx.globalAlpha = a * (1 - mix);
-        wx.drawImage(m.A, -m.bw / 2, -m.bh / 2, m.bw, m.bh);
-        wx.globalAlpha = a * mix;
-        wx.drawImage(m.B, -m.bw / 2, -m.bh / 2, m.bw, m.bh);
-        if (pulse > 0.01) {
-          wx.globalAlpha = 0.5 * pulse * a;
-          wx.drawImage(m.halo, -m.hw * 0.56, -m.hh * 0.56, m.hw * 1.12, m.hh * 1.12);
-        }
+        pic(m.A, rest * (1 - mix)); pic(m.B, rest * mix); pic(m.S1, s1); pic(m.S2, s2);
+        if (strength > 0.01) ripples(m, tw, strength * a);
         wx.scale(1 / sc, 1 / sc);
       }
     }
@@ -472,9 +515,9 @@
         }
       }
     } else if (phase === 'hold') {
-      // wait for Home to be ready (pictures, fonts, books), plus 2 frames for it to settle
-      if (root.classList.contains('ready')) { if (clearAt < 0) clearAt = T + 0.034; }
-      if (clearAt >= 0 && T >= clearAt) { phase = 'clear'; clearAt = T; if (ip) ip.mark('mist clears over Home'); }
+      // wait for Home to be ready (pictures, fonts, books) and for the phone to have drawn it once
+      // (its first frames are slow; under the still, full mist nobody sees them): 4 smooth frames in a row
+      if (root.classList.contains('ready') && smooth >= 4) { phase = 'clear'; clearAt = T; if (ip) ip.mark('mist clears over Home'); }
     } else {
       const q = clamp((T - clearAt) / CFG.clear, 0, 1);
       if (q >= 1) { finish(); return; }
