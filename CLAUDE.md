@@ -12,8 +12,16 @@ Shelf is an iPhone Home Screen PWA (baseline iPhone 12, also iPhone 17). Plain H
 
 ## Status
 Performance plan (F1–F18) done Dec 2026; review: https://claude.ai/artifact/A2jcruvf4KzoWVFqum33jP. Ceiling ~2,000 books. No open plan items: one small task per chat; read only the code it needs (`grep -n` first).
+Heat work, 4 Dec 2026 (home-200…207): night on Home on the iPhone 12 went from 41 fps to a steady 60, every effect kept. Keep these:
+- Script is cheap (~2% of a core); heat comes from drawing and from the phone combining layers. Measure with #perf before changing.
+- The glows (#glow, #faceGlow, #pkGlow, #pkLight, #wandGlow) change opacity almost every frame: they need `will-change:opacity` (own layer, only faded). Without it: ~47 fps at night. Never drop it.
+- Sky split into stacked canvases, in paint order: #sky (sky, stars, sun/moon, clouds, far mountains, back fog), #skyFly (birds, dragons), #skyCastle, #skyHills (hills, still grass, edge shade), #skyMist (1/3 resolution), #skyFall (rain, snow). Each redrawn only when it changes.
+- #sky, the castle's window lights and the book letters redraw 30×/s while calm; every frame while a dragon breathes fire, lightning, fast day, wand, or after a letter tap. Movement always uses real elapsed time. #sky60 = every frame, to compare.
+- Dragon fire is additive ('lighter'): while one breathes fire, flyers are drawn on #sky, not #skyFly.
+- Canvases with nothing to show are not wiped again (candle, pumpkin eyes); letters wipe only last frame's area.
+- Grass is still by choice (owner, Dec 2026).
 
 ## Measuring the intro
 Open https://need4ink.github.io/shelf/#introperf in a new Safari tab (Low Power Mode off: it caps Safari at 30 fps). A report lists slow frames and what happened just before; Copy, paste into chat. Measure before guessing.
-Steady-state cost (loops, canvases redrawn): `index.html#perf`, `#perf-night`, `#perf-day-storm-60`, `library.html#perf` (see perf.js). Same Copy/paste flow; compare reports with each other.
+Steady-state cost (loops, canvases redrawn): `index.html#perf`, `#perf-night`, `#perf-day-storm-60`, `library.html#perf` (see perf.js). Same Copy/paste flow; compare reports with each other. Also `-sky60`, `-glowold`, `-noglow`, `-noblend` (test only). Fair comparison: Safari (not Chrome), cool phone, runs back to back, Auto-Lock off; a run whose "recorded" time is above ~30.1 s was paused: discard it.
 Found Dec 2026 (home-187): the launch stutter was Home's 0.45 s fade-in under the opaque intro. Keep big Home changes (fades, reveals) out of the intro: they cost frames and nobody sees them.
