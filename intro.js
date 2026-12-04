@@ -204,6 +204,12 @@
     mx.drawImage(gradC, 0, 0);
     mx.globalCompositeOperation = 'source-over';
   }
+  // each puff thins out gently and finishes as the mist does: the last ones linger and fade softly to
+  // nothing (the original faded each over half the mist's time, so its end felt cut off)
+  function fadeOut(go, p) {
+    const x = clamp((p - go) / 0.62, 0, 1);       // go ≤ 0.38, so every puff is gone right at the end
+    return (1 - x) * (1 - x) * (1 + 2 * x);       // smooth start, long soft tail, 0 at the very end
+  }
   // the mist clearing: p 0 = full screen, 1 = gone (opening, and again at the end over Home)
   function mistClear(p, P) {
     mistStart(1 - sm(0, 0.22, p));
@@ -213,7 +219,7 @@
       puff(q.s,
         q.x + q.ux * go + Math.sin(p * 4.2 + q.ph) * W * 0.05 * p,
         q.y + q.uy * go * 0.8 - H * 0.13 * q.sp * e,
-        q.r * (1 + 1.1 * e), q.rot + q.spin * p, 1 - sm(q.go, q.go + 0.5, p));
+        q.r * (1 + 1.1 * e), q.rot + q.spin * p, fadeOut(q.go, p));
     }
     mistEnd();
   }
@@ -537,7 +543,7 @@
     } else {
       const q = clamp((T - clearAt) / CFG.clear, 0, 1);
       if (q >= 1) { finish(); return; }
-      const e = q * q * (2 - q);               // eases in, so it starts from rest
+      const e = q * q * (3 - 2 * q);           // eases in and out: starts from rest, settles softly
       mistClear(e, endPuffs);
       stripColour(Math.pow(1 - e, 2), sky || (sky = skyTop()));
     }
