@@ -452,7 +452,7 @@
      In the Home Screen app that strip shows the page's own colour, not the intro, so (as the original
      did) it follows the mist: mist lavender ↔ dark, or ↔ the sky's colour at the end. Written only when
      it changes, at most 20 times a second. */
-  const MIST_TOP = [190, 176, 220], DARK = [14, 4, 22];
+  const MIST_TOP = [208, 198, 230], DARK = [14, 4, 22];   // the mist's shade at the top (measured on his recording)
   let bgCol = '', bgAt = -1e9;
   function stripColour(f, to) {          // f 1 = mist, 0 = `to`
     const now = performance.now();
@@ -495,7 +495,7 @@
     if (phase === 'words') {
       if (opening) {
         const p = T / CFG.mistClear;
-        if (p < 1) { mistClear(p, puffs); stripColour(Math.pow(1 - p, 2), DARK); }
+        if (p < 1) { mistClear(p, puffs); stripColour(1 - sm(0.15, 0.85, p), DARK); }   // curves fitted to the mist in his recording
         else {
           opening = false;
           stripReset();
@@ -524,7 +524,7 @@
           }
           const c = clamp((T - coverAt) / CFG.cover, 0, 1);
           mistCover(c, endPuffs);
-          stripColour(c * c, DARK);
+          stripColour(sm(0.15, 0.85, c), DARK);
           if (c >= 1) {
             // the screen is all mist: show Home under it now, so its first drawing is never seen
             phase = 'hold';
@@ -548,7 +548,7 @@
       // Home is showing now, and each change of the page colour makes the phone repaint it: so the strip
       // follows the mist in 8 small steps instead of ~40 (home-233 #introperf: 13 late frames with ~40;
       // 5 steps were visible jumps and stopped short of Home's colour). Rounded, so the last step lands on it.
-      stripColour(Math.round(Math.pow(1 - e, 2) * 8) / 8, sky || (sky = skyTop()));
+      stripColour(Math.round((1 - sm(0.15, 0.7, q)) * 8) / 8, sky || (sky = skyTop()));
     }
     raf = requestAnimationFrame(frame);
   }
