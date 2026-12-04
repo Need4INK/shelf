@@ -889,6 +889,12 @@
 
   size();
   addEventListener('resize', size);
+  // iOS can settle the Home Screen app's full height after launch without a
+  // resize event; follow the overlay's real box so circles stay round.
+  if (window.ResizeObserver) new ResizeObserver(() => {
+    const b = ov.getBoundingClientRect();
+    if (Math.abs(b.width - W) > 0.5 || Math.abs(b.height - H) > 0.5) size();
+  }).observe(ov);
 
   /* ---------- Load words from intro.txt ---------- */
 
@@ -995,9 +1001,9 @@
     ripT += dt;
 
     // Same spot for every word: centred in the lower third of the screen.
-    const x = W * 0.5;
-    const y = H * 5 / 6;
     const R = Math.min(W, H) * 0.13;
+    const x = W * 0.5;
+    const y = H * 5 / 6 - R; // raised by half its diameter
     const PER = 2.6;
 
     ctx.save();
