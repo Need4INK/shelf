@@ -6,7 +6,7 @@
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="book-73">
+<meta name="app-version" content="book-74">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -180,6 +180,23 @@ let id=new URLSearchParams(location.search).get('id');
 const LANG={en:'English',ro:'Romanian',fr:'French',de:'German',es:'Spanish',it:'Italian',hu:'Hungarian',ru:'Russian',pt:'Portuguese',nl:'Dutch',pl:'Polish',ja:'Japanese'};
 const pumpkin='<img src="img/pumpkin_icon.png" alt="">';
 
+/* Edit book: look the ISBN up quietly (Open Library + Google, 10 s at most) and fill in only what is still empty.
+   Goes into the draft, so it is kept only if she taps Save; Cancel drops it. Title, author, genre, series, edition never touched. */
+let refreshed=null;
+function refreshDetails(d){
+  const isbn=d.isbn13||d.isbn10;if(!isbn||refreshed===d||!navigator.onLine)return;refreshed=d;
+  const ctl=new AbortController();setTimeout(()=>ctl.abort(),10000);
+  const get=u=>fetch(u,{signal:ctl.signal}).then(r=>r.ok?r.json():null).catch(()=>null);
+  Promise.all([get('https://openlibrary.org/api/books?bibkeys=ISBN:'+isbn+'&jscmd=data&format=json'),get('https://www.googleapis.com/books/v1/volumes?maxResults=1&q=isbn:'+isbn)]).then(([o,g])=>{
+    if(!editing||draft!==d)return;   // saved or cancelled meanwhile
+    o=o&&o['ISBN:'+isbn];const v=g&&g.items&&g.items[0]&&g.items[0].volumeInfo,ids=(v&&v.industryIdentifiers)||[],id=t=>(ids.find(i=>i.type===t)||{}).identifier;
+    const found={publisher:o&&(o.publishers||[]).map(p=>p.name).join(', ')||v&&v.publisher,published:o&&o.publish_date||v&&v.publishedDate,pages:o&&o.number_of_pages||v&&v.pageCount,
+      subtitle:o&&o.subtitle||v&&v.subtitle,description:v&&v.description,language:v&&v.language,isbn13:id('ISBN_13'),isbn10:id('ISBN_10')};
+    const field={publisher:'fPublisher',published:'fPublished',pages:'fPages'};let n=0;
+    for(const k in found){const val=found[k];if(!val||d[k])continue;const el=field[k]&&document.getElementById(field[k]);
+      if(el&&el.value.trim())continue;   // she has typed something there
+      d[k]=k==='pages'?String(val).replace(/\D/g,''):val;if(el)el.value=k==='published'?year(d[k])||d[k]:d[k];n++}
+    if(n)flash(n===1?'1 detail found':n+' details found')})}
 function flash(msg){const s=document.getElementById('saved');s.textContent=msg;s.classList.add('show');clearTimeout(save.t);save.t=setTimeout(()=>s.classList.remove('show'),msg==='Saved'?1100:2500)}
 // store one field at once; if it doesn't go through, say so and put the old value back on screen
 function save(key,v){
@@ -294,6 +311,7 @@ function render(){
   document.getElementById('fGenre').addEventListener('change',e=>{draft.genre=e.target.value});
   const ft=document.getElementById('fTitle');ft.addEventListener('change',()=>{const v=ft.value.trim();if(!v){ft.value=draft.title||'';return}draft.title=v;hero()});
   const fa=document.getElementById('fAuthor');fa.addEventListener('change',()=>{const a=fa.value.split(',').map(t=>t.trim()).filter(Boolean);if(a.length)draft.authors=a;else delete draft.authors;hero()});
+  refreshDetails(draft);
   }
   // cover: in Edit book kept aside until Save; otherwise stored at once. Her photo wins over a Find cover still running
   const useCover=async(blob,color)=>{
