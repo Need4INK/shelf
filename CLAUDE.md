@@ -10,7 +10,7 @@ Shelf is an iPhone Home Screen PWA (baseline iPhone 12, also iPhone 17). Plain H
 - Before every commit run `python3 tools/release.py` (rewrites `release.json`: every offline file + its SHA-256). Phones install a release only when every file matches (update.js, called by Home and Add); the service worker never swaps code one file at a time. A new file is included automatically; files to leave out go in SKIP in the script. Never edit `release.json` by hand.
 - Never change her saved data format without a migration; never risk losing books or covers.
 - Show the diff and get approval before committing or pushing.
-- Work happens on `dev`. `main` is live on her phone: change it only when the owner says "go live" (merge dev → main). `v1.0-release` is the frozen first release: never change it.
+- Work happens on `dev`. `main` is live on her phone: change it only when the owner says "go live" (merge dev → main). All `v*-release` branches are frozen releases (locked on GitHub): never change them.
 
 ## Status
 Performance plan (F1–F18) done Dec 2026; review: https://claude.ai/artifact/A2jcruvf4KzoWVFqum33jP. Ceiling ~2,000 books. No open plan items: one small task per chat; read only the code it needs (`grep -n` first).
