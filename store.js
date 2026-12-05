@@ -475,11 +475,12 @@ const Store = (() => {
 #turnMe .tm::before{content:"";position:absolute;inset:-3px;pointer-events:none;border-style:solid;border-color:transparent;border-width:42px;border-image:url(img/card_frame.webp) 190 stretch}
 #turnMe .ic{position:relative;width:110px;height:96px;margin:0 auto 6px}
 #turnMe .ic svg{position:absolute;left:0;top:0;width:110px;height:96px}
-#turnMe .ic img{position:absolute;left:30px;top:22px;width:60px;height:60px;transform-origin:50% 60%;animation:tmRoll 3.2s ease-in-out infinite}
+#turnMe .ic img{position:absolute;left:30px;top:22px;width:60px;height:60px;transform-origin:50% 60%;animation:tmRoll 3.6s ease-in-out infinite;will-change:transform}
 #turnMe.ccw .ic svg{transform:scaleX(-1)}
+#turnMe:not(.ok) .ic img{animation:none;visibility:hidden}
 #turnMe.ccw .ic img{animation-name:tmRollB}
-@keyframes tmRollB{0%{transform:translateX(26px) rotate(90deg);opacity:0}10%,20%{transform:translateX(26px) rotate(90deg);opacity:1}55%{transform:translateX(0) rotate(0)}62%{transform:translateY(-6px) scale(.96,1.05)}70%{transform:translateY(0) scale(1.06,.94)}78%,88%{transform:none;opacity:1}100%{transform:none;opacity:0}}
-@keyframes tmRoll{0%{transform:translateX(-26px) rotate(-90deg);opacity:0}10%,20%{transform:translateX(-26px) rotate(-90deg);opacity:1}55%{transform:translateX(0) rotate(0)}62%{transform:translateY(-6px) scale(.96,1.05)}70%{transform:translateY(0) scale(1.06,.94)}78%,88%{transform:none;opacity:1}100%{transform:none;opacity:0}}
+@keyframes tmRollB{0%,15%{transform:translateX(26px) rotate(90deg)}45%{transform:translateX(0) rotate(0)}52%{transform:translateY(-6px) scale(.96,1.05)}60%{transform:translateY(0) scale(1.06,.94)}68%,80%{transform:none}100%{transform:translateX(26px) rotate(90deg)}}
+@keyframes tmRoll{0%,15%{transform:translateX(-26px) rotate(-90deg)}45%{transform:translateX(0) rotate(0)}52%{transform:translateY(-6px) scale(.96,1.05)}60%{transform:translateY(0) scale(1.06,.94)}68%,80%{transform:none}100%{transform:translateX(-26px) rotate(-90deg)}}
 #turnMe h2{margin:0 0 4px;font:400 26px "IM Fell English",Georgia,serif;color:#f3d29a;text-shadow:0 2px 4px rgba(0,0,0,.6)}
 #turnMe p{margin:0;font:400 18px "EB Garamond",Georgia,serif;line-height:1.25}`;
   document.head.appendChild(st);
@@ -494,9 +495,15 @@ const Store = (() => {
 <h2>Turn me upright</h2><p>Your shelves look best standing tall.</p></div>`;
     document.body.appendChild(d);
     // turned the other way (top of the phone to the right): pumpkin and arrow turn the other way too
-    const side = () => { const o = window.orientation, a = screen.orientation && screen.orientation.angle;
-      d.classList.toggle('ccw', o !== undefined ? o === -90 : a === 270); };
+    // the pumpkin waits two frames for the direction to be known, then starts its loop from the beginning (no jump mid-roll)
+    const mq = matchMedia('(orientation:landscape)'); let last = null;
+    const side = () => { const o = window.orientation, a = screen.orientation && screen.orientation.angle,
+        ccw = o !== undefined ? o === -90 : a === 270, key = mq.matches + ':' + ccw;
+      if (key === last) return; last = key;
+      d.classList.remove('ok'); d.classList.toggle('ccw', ccw);
+      requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add('ok'))); };
     side(); addEventListener('orientationchange', side); addEventListener('resize', side);
+    if (mq.addEventListener) mq.addEventListener('change', side);
   };
   document.body ? add() : addEventListener('DOMContentLoaded', add);
 })();
