@@ -453,3 +453,34 @@ const Store = (() => {
 
   return { all, list, get, put, remove, unremove, backupWithCovers, restore, health, writeErrors, clearWriteErrors, gone, DB_VERSION: DBV, coverURL, thumbURL, release, setCover, dropCover, hasPic, getCoverBlob, prepCover, keepCover, findCover, autoCover, resume, finding, changedAt, onChange: f => listeners.push(f) };
 })();
+
+/* Sideways phone: iPhone Home Screen apps can't lock rotation, so a painted card asks her to turn the phone back.
+   Pure CSS (no script runs on rotate); the page underneath stays exactly as it was. Phones only (short landscape). */
+(() => {
+  const st = document.createElement('style');
+  st.textContent = `#turnMe{display:none}
+@media (orientation:landscape) and (max-height:520px){
+ #turnMe{display:flex;position:fixed;inset:0;z-index:2147483647;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 45%,#2a1238,#0e0416 72%);touch-action:none}
+ html,body{overflow:hidden!important}}
+#turnMe .tm{position:relative;width:340px;padding:44px 40px 40px;text-align:center;color:#f3e6cc;
+ background:linear-gradient(rgba(40,8,46,.25),rgba(20,4,26,.45)),url(img/panel.jpg) center/cover;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+#turnMe .tm::before{content:"";position:absolute;inset:0;pointer-events:none;border-style:solid;border-color:transparent;border-width:42px;border-image:url(img/card_frame.webp) 190 stretch}
+#turnMe svg{width:78px;height:78px;display:block;margin:0 auto 6px}
+#turnMe .ph{transform-origin:40px 40px;animation:tmTurn 2.6s ease-in-out infinite}
+@keyframes tmTurn{0%,25%{transform:rotate(-90deg)}55%,100%{transform:rotate(0)}}
+#turnMe h2{margin:0 0 4px;font:400 26px "IM Fell English",Georgia,serif;color:#f3d29a;text-shadow:0 2px 4px rgba(0,0,0,.6)}
+#turnMe p{margin:0;font:400 18px "EB Garamond",Georgia,serif;line-height:1.25}`;
+  document.head.appendChild(st);
+  const add = () => {
+    const d = document.createElement('div'); d.id = 'turnMe';
+    d.innerHTML = `<div class="tm"><svg viewBox="0 0 80 80" aria-hidden="true">
+<path d="M14 26 A30 30 0 0 1 40 10" fill="none" stroke="#d9a066" stroke-width="3" stroke-linecap="round"/>
+<path d="M36 4 L42 10 L35 15" fill="none" stroke="#d9a066" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<g class="ph"><rect x="27" y="17" width="26" height="46" rx="5" fill="#2a1238" stroke="#f3d29a" stroke-width="3"/>
+<line x1="35" y1="57" x2="45" y2="57" stroke="#f3d29a" stroke-width="2.5" stroke-linecap="round"/></g></svg>
+<h2>Turn me upright</h2><p>Shelf reads best standing tall.</p></div>`;
+    document.body.appendChild(d);
+  };
+  document.body ? add() : addEventListener('DOMContentLoaded', add);
+})();
