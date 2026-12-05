@@ -5,7 +5,7 @@
 <script>if(top!==self){try{if(/frame\.html$/.test(parent.location.pathname))document.documentElement.style.cssText+=';--sat:47px;--sab:34px'}catch(e){}}else if(Math.min(screen.width,screen.height)>=600)location.replace('frame.html#'+encodeURIComponent((location.pathname.split('/').pop()||'index.html')+location.search+location.hash))</script>   <!-- iPad/laptop: shown inside an iPhone-sized screen, see frame.html -->
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="library-53">
+<meta name="app-version" content="library-54">
 <script>if(/^#perf/.test(location.hash))document.write('<script src="perf.js"><\/script>')</script>   <!-- hidden measuring mode, see perf.js -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -55,6 +55,17 @@ body{overscroll-behavior:none}
 .rule::before{background:linear-gradient(90deg,transparent,#d9a95c)}
 .rule::after{background:linear-gradient(90deg,#d9a95c,transparent)}
 .rule svg{width:11px;height:11px;filter:drop-shadow(0 0 3px rgba(255,190,90,.6))}
+/* sort: "500 books · Newest ▾" under the title; tap opens a small painted card */
+#sortBtn{font:inherit;color:#f1cf7c;background:none;border:0;padding:8px 6px;margin:-8px -6px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#sortBtn:active{opacity:.6}
+#sortCover{position:fixed;inset:0;z-index:9}
+#sortBox{position:fixed;left:50%;z-index:10;width:236px;margin-left:-118px;box-sizing:border-box;padding:24px 26px;border-radius:24px;color:#f3e3c3;
+ background:linear-gradient(rgba(40,8,46,.25),rgba(20,4,26,.45)),url(img/panel.jpg) center/cover;box-shadow:0 12px 30px rgba(0,0,0,.6),inset 0 0 30px rgba(0,0,0,.4);animation:sortIn .18s ease-out}
+#sortBox::before{content:"";position:absolute;inset:0;pointer-events:none;border-style:solid;border-color:transparent;border-width:42px;border-image:url(img/card_frame.webp) 190 stretch}
+#sortBox button{position:relative;z-index:1;display:block;width:100%;padding:9px 0;background:none;border:0;color:#f3e3c3;font:500 18px "EB Garamond",Georgia,serif;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#sortBox button.on{color:#f1cf7c;font-weight:700}
+#sortBox button:active{opacity:.6}
+@keyframes sortIn{from{opacity:0;transform:translateY(-6px)}}
 .empty{text-align:center;padding:30px 10px 40px;font-size:18px;opacity:.75}
 .empty a{color:#f1cf7c}
 #tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding-bottom:var(--sab,env(safe-area-inset-bottom,0px));
@@ -135,15 +146,41 @@ const list = qs.get('list') === 'wishlist' ? 'wishlist' : 'owned';
 // ?genre=… (Home's genre tiles): owned books of that genre only
 const genre = list === 'owned' && GENRES.includes(qs.get('genre')) ? qs.get('genre') : null;
 let books = [], shown = [], wasEmpty = false;
+// sort order (order only, nothing saved in the books changes); the choice is remembered for Library, genres and Wishlist
+const SORTS = { newest: 'Newest first', title: 'Title A–Z', author: 'Author A–Z', rating: 'Rating high–low' };
+let sortBy = 'newest'; try { const v = localStorage.getItem('shelf.sort'); if (SORTS[v]) sortBy = v; } catch (e) {}
+let ratings = null;        // id → rating, read from the full records only while sorting by Rating (the light list has no rating)
+const coll = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+const titleKey = b => String(b.title || '').trim().replace(/^(the|a|an)\s+/i, '');
+// surname of the first author, particles kept ("Ursula K. Le Guin" → "Le Guin", "Juana Inés de la Cruz" → "de la Cruz");
+// "Surname, First" as written; a single or pen name sorts by its last word
+const PART = /^(de|la|le|du|des|del|della|di|da|das|dos|do|van|von|der|den|ten|ter|el|al|bin|ibn|st\.?)$/i;
+function authorKey(b) {
+  const a = String((b.authors || [])[0] || '').trim(); if (!a) return '';
+  if (a.includes(',')) return a.split(',')[0].trim();
+  const w = a.split(/\s+/); while (w.length > 1 && /^(jr\.?|sr\.?|ii|iii|iv)$/i.test(w[w.length - 1])) w.pop();
+  let i = w.length - 1; while (i > 0 && PART.test(w[i - 1])) i--;
+  return w.slice(i).join(' ');
+}
+const newest = (x, y) => String(y.added || '').localeCompare(String(x.added || ''));
+const byKey = k => (x, y) => { const a = k(x), b = k(y); return (!a - !b) || coll.compare(a, b) || newest(x, y); };   // blanks last
+const ORDER = {
+  newest, title: byKey(titleKey), author: byKey(authorKey),
+  rating: (x, y) => ((ratings && ratings.get(y.id)) || 0) - ((ratings && ratings.get(x.id)) || 0) || newest(x, y)   // unrated (0) last
+};
+const loadRatings = () => sortBy !== 'rating' ? Promise.resolve() :
+  Store.all().then(a => { ratings = new Map(a.map(b => [b.id, +b.rating || 0])); }, () => {});
 const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function render() {
   const name = list === 'wishlist' ? 'My Wishlist' : 'My Library';
   $('title').textContent = name; document.title = name;
   const a = books.filter(b => (b.status === 'wishlist') === (list === 'wishlist') && (!genre || (GENRES.includes(b.genre) ? b.genre : 'Other') === genre))
-    .sort((x, y) => String(y.added || '').localeCompare(String(x.added || '')));
+    .sort(ORDER[sortBy]);
   // a genre from Home shows under the title: "Fantasy · 2 books"
   const n = a.length ? `${a.length} book${a.length > 1 ? 's' : ''}` : '';
   $('count').textContent = genre ? (n ? `${genre} · ${n}` : genre) : (n || '\u00a0');
+  if (a.length > 1) { const sb = document.createElement('button'); sb.id = 'sortBtn'; sb.type = 'button'; sb.textContent = SORTS[sortBy] + ' \u25be';
+    sb.setAttribute('aria-label', 'Sort: ' + SORTS[sortBy]); sb.onclick = openSort; $('count').append(' · ', sb); }
   const c = $('case'); c.style.setProperty('--per', PER);
   shown = a;
   const rows = Math.max(3, Math.ceil(a.length / PER));       // three shelves to start, a new one for each new row
@@ -179,6 +216,22 @@ function fill(sh, r) {
   });
   while (sh.children.length > want.length) { const s = sh.lastElementChild; s.remove(); bkForget(s); }
 }
+function openSort() {
+  if ($('sortBox')) return;
+  const cover = document.createElement('div'), box = document.createElement('div');
+  cover.id = 'sortCover'; box.id = 'sortBox'; box.setAttribute('role', 'menu');
+  box.style.top = Math.round($('count').getBoundingClientRect().bottom + 6) + 'px';
+  const close = () => { cover.remove(); box.remove(); };
+  cover.onclick = close; cover.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  for (const k in SORTS) {
+    const o = document.createElement('button'); o.type = 'button'; o.setAttribute('role', 'menuitemradio'); o.setAttribute('aria-checked', k === sortBy);
+    o.textContent = SORTS[k]; if (k === sortBy) o.className = 'on';
+    o.onclick = () => { close(); if (k === sortBy) return; sortBy = k; try { localStorage.setItem('shelf.sort', k); } catch (e) {}
+      loadRatings().then(() => { render(); $('case').scrollTop = 0; }); };
+    box.appendChild(o);
+  }
+  document.body.append(cover, box);
+}
 function empty(sh) { if (!sh._filled) return; sh._filled = false; const old = [...sh.children]; sh.textContent = ''; old.forEach(bkForget); }
 const idx = sh => Array.prototype.indexOf.call($('case').children, sh);
 // fill shelves within a screen of the view; empty them again once they are 2½ screens away (frees the covers)
@@ -202,7 +255,7 @@ if (document.fonts) document.fonts.ready.then(sizeBooks);
 [150, 500, 1200].forEach(ms => setTimeout(sizeBooks, ms)); addEventListener('pageshow', sizeBooks);
 // the light list (no descriptions, notes…); a book whose cover is still being found gets its full record, which resume() needs
 const load = () => Store.list().then(a => Promise.all(a.map(b => Store.finding(b.id) ? Store.get(b.id).then(f => f || b, () => b) : b)))
-  .then(a => { books = a; render(); });
+  .then(a => loadRatings().then(() => { books = a; render(); }));
 load(); Store.onChange(load);
 // back from a Book page (kept in memory): it may have been changed or removed; Undo puts a book back
 addEventListener('pageshow', e => { if (e.persisted) load(); }); addEventListener('shelf-undo', load);
