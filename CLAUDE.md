@@ -9,6 +9,7 @@ Shelf is an iPhone Home Screen PWA (baseline iPhone 12, also iPhone 17). Plain H
 - When a page's code changes, bump its `<meta name="app-version">` (and the matching constant: `APP_VERSION` in `home.js` for index.html, `VERSION` in add.html; they must be equal or the page reloads every time it opens) so phones pick up the update.
 - Never change her saved data format without a migration; never risk losing books or covers.
 - Show the diff and get approval before committing or pushing.
+- Work happens on `dev`. `main` is live on her phone: change it only when the owner says "go live" (merge dev → main). `v1.0-release` is the frozen first release: never change it.
 
 ## Status
 Performance plan (F1–F18) done Dec 2026; review: https://claude.ai/artifact/A2jcruvf4KzoWVFqum33jP. Ceiling ~2,000 books. No open plan items: one small task per chat; read only the code it needs (`grep -n` first).
