@@ -473,20 +473,22 @@ const Store = (() => {
  border-radius:30px;
  background:linear-gradient(rgba(40,8,46,.25),rgba(20,4,26,.45)),url(img/panel.jpg) center/cover;box-shadow:0 10px 22px rgba(0,0,0,.5),inset 0 0 30px rgba(0,0,0,.4)}
 #turnMe .tm::before{content:"";position:absolute;inset:-3px;pointer-events:none;border-style:solid;border-color:transparent;border-width:42px;border-image:url(img/card_frame.webp) 190 stretch}
-#turnMe svg{width:78px;height:78px;display:block;margin:0 auto 6px}
-#turnMe .ph{transform-origin:40px 40px;animation:tmTurn 2.6s ease-in-out infinite}
-@keyframes tmTurn{0%,25%{transform:rotate(-90deg)}55%,100%{transform:rotate(0)}}
+#turnMe .ic{position:relative;width:110px;height:96px;margin:0 auto 6px}
+#turnMe .ic svg{position:absolute;left:0;top:0;width:110px;height:96px}
+#turnMe .ic img{position:absolute;left:30px;top:22px;width:60px;height:60px;transform-origin:50% 60%;animation:tmRoll 2.8s ease-in-out infinite}
+@keyframes tmRoll{0%,20%{transform:translateX(-26px) rotate(-90deg)}55%{transform:translateX(0) rotate(0)}62%{transform:translateY(-6px) scale(.96,1.05)}70%{transform:translateY(0) scale(1.06,.94)}78%,100%{transform:none}}
 #turnMe h2{margin:0 0 4px;font:400 26px "IM Fell English",Georgia,serif;color:#f3d29a;text-shadow:0 2px 4px rgba(0,0,0,.6)}
 #turnMe p{margin:0;font:400 18px "EB Garamond",Georgia,serif;line-height:1.25}`;
   document.head.appendChild(st);
   const add = () => {
     const d = document.createElement('div'); d.id = 'turnMe';
-    d.innerHTML = `<div class="tm"><svg viewBox="0 0 80 80" aria-hidden="true">
-<path d="M14 26 A30 30 0 0 1 40 10" fill="none" stroke="#d9a066" stroke-width="3" stroke-linecap="round"/>
-<path d="M36 4 L42 10 L35 15" fill="none" stroke="#d9a066" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<g class="ph"><rect x="27" y="17" width="26" height="46" rx="5" fill="#2a1238" stroke="#f3d29a" stroke-width="3"/>
-<line x1="35" y1="57" x2="45" y2="57" stroke="#f3d29a" stroke-width="2.5" stroke-linecap="round"/></g></svg>
-<h2>Turn me upright</h2><p>Shelf reads best standing tall.</p></div>`;
+    // the witch-hat pumpkin rolls in, tips upright and hops (owner's picture, Dec 2026)
+    d.innerHTML = `<div class="tm"><div class="ic" aria-hidden="true"><svg viewBox="0 0 110 96">
+<path d="M22 30 A34 34 0 0 1 52 10" fill="none" stroke="#d9a066" stroke-width="3" stroke-linecap="round"/>
+<path d="M48 4 L54 10 L47 15" fill="none" stroke="#d9a066" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="18" y1="84" x2="96" y2="84" stroke="#5a3a22" stroke-width="2" stroke-linecap="round"/></svg>
+<img src="img/turn_pumpkin.webp" alt="" width="60" height="60"></div>
+<h2>Turn me upright</h2><p>Your shelves look best standing tall.</p></div>`;
     document.body.appendChild(d);
   };
   document.body ? add() : addEventListener('DOMContentLoaded', add);
