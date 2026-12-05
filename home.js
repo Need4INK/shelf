@@ -142,7 +142,7 @@ if(document.fonts)document.fonts.ready.then(()=>{const q=document.getElementById
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)showQuote()});
 
 /* ---------- offline + auto-update ---------- */
-const APP_VERSION='home-242';
+const APP_VERSION='home-243';
 // fetch fresh copies of the saved pictures in the background; a picture is swapped only once its new copy
 // has fully arrived, and unchanged ones are left alone (the server answers 'not changed' cheaply).
 // Resolves true if any picture actually changed.
@@ -162,16 +162,8 @@ try{const v=localStorage.getItem('home.ver');
   if(v!==APP_VERSION){localStorage.setItem('home.ver',APP_VERSION);
     if(v)refreshArt().then(ch=>{if(ch)location.reload()})}}catch(e){}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
-// refresh every saved page file from the web, so the reload opens the new version (and it still works offline)
-function dropCode(){return 'caches' in window?caches.open('shelf-v3').then(c=>c.keys().then(ks=>Promise.all(ks.filter(k=>!/\.(png|jpe?g|webp|gif|svg|woff2?)$/i.test(new URL(k.url).pathname)).map(k=>fetch(k.url,{cache:'no-store'}).then(r=>r.ok?c.put(k,r):c.delete(k)).catch(()=>{}))))).catch(()=>{}):Promise.resolve()}
-async function checkUpdate(){
-  try{
-    const html=await (await fetch('./?check='+Date.now(),{cache:'no-store'})).text();
-    const m=html.match(/name="app-version" content="([^"]+)"/);
-    if(m&&m[1]!==APP_VERSION){let tried='';try{tried=sessionStorage.getItem('home.reloadFor')||''}catch(e){}
-      if(tried!==m[1]){try{sessionStorage.setItem('home.reloadFor',m[1])}catch(e){}await Promise.all([dropCode(),refreshArt()]);location.reload()}}
-  }catch(e){}
-}
+// a new release is installed whole (every file checked), then Home reloads into it: see update.js
+const checkUpdate=()=>{if(typeof ShelfUpdate!=='undefined')ShelfUpdate.check()};
 // on opening, then at most every 30 minutes when she comes back
 let checkedAt=0;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-checkedAt>18e5){checkedAt=Date.now();checkUpdate()}});

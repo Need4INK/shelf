@@ -6,7 +6,8 @@ Shelf is an iPhone Home Screen PWA (baseline iPhone 12, also iPhone 17). Plain H
 - The visuals ARE the product (castle, sky, weather, candle, pumpkins, cat, ghost, wand, steam, book letters, fairies, shelves). Never remove or visibly reduce an effect to gain speed. Optimise *how* it is drawn.
 - Prefer invisible optimisations, then perceptual ones. A visible change needs the owner's explicit OK.
 - Small, targeted changes; no rewrites, no new dependencies, no bundler.
-- When a page's code changes, bump its `<meta name="app-version">` (and the matching constant: `APP_VERSION` in `home.js` for index.html, `VERSION` in add.html; they must be equal or the page reloads every time it opens) so phones pick up the update.
+- When a page's code changes, bump its `<meta name="app-version">` (for index.html also `APP_VERSION` in `home.js`, keep them equal).
+- Before every commit run `python3 tools/release.py` (rewrites `release.json`: every offline file + its SHA-256). Phones install a release only when every file matches (update.js, called by Home and Add); the service worker never swaps code one file at a time. A new file is included automatically; files to leave out go in SKIP in the script. Never edit `release.json` by hand.
 - Never change her saved data format without a migration; never risk losing books or covers.
 - Show the diff and get approval before committing or pushing.
 - Work happens on `dev`. `main` is live on her phone: change it only when the owner says "go live" (merge dev → main). `v1.0-release` is the frozen first release: never change it.
