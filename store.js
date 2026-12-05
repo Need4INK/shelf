@@ -476,6 +476,9 @@ const Store = (() => {
 #turnMe .ic{position:relative;width:110px;height:96px;margin:0 auto 6px}
 #turnMe .ic svg{position:absolute;left:0;top:0;width:110px;height:96px}
 #turnMe .ic img{position:absolute;left:30px;top:22px;width:60px;height:60px;transform-origin:50% 60%;animation:tmRoll 2.8s ease-in-out infinite}
+#turnMe.ccw .ic svg{transform:scaleX(-1)}
+#turnMe.ccw .ic img{animation-name:tmRollB}
+@keyframes tmRollB{0%,20%{transform:translateX(26px) rotate(90deg)}55%{transform:translateX(0) rotate(0)}62%{transform:translateY(-6px) scale(.96,1.05)}70%{transform:translateY(0) scale(1.06,.94)}78%,100%{transform:none}}
 @keyframes tmRoll{0%,20%{transform:translateX(-26px) rotate(-90deg)}55%{transform:translateX(0) rotate(0)}62%{transform:translateY(-6px) scale(.96,1.05)}70%{transform:translateY(0) scale(1.06,.94)}78%,100%{transform:none}}
 #turnMe h2{margin:0 0 4px;font:400 26px "IM Fell English",Georgia,serif;color:#f3d29a;text-shadow:0 2px 4px rgba(0,0,0,.6)}
 #turnMe p{margin:0;font:400 18px "EB Garamond",Georgia,serif;line-height:1.25}`;
@@ -490,6 +493,10 @@ const Store = (() => {
 <img src="img/turn_pumpkin.webp" alt="" width="60" height="60"></div>
 <h2>Turn me upright</h2><p>Your shelves look best standing tall.</p></div>`;
     document.body.appendChild(d);
+    // turned the other way (top of the phone to the right): pumpkin and arrow turn the other way too
+    const side = () => { const o = window.orientation, a = screen.orientation && screen.orientation.angle;
+      d.classList.toggle('ccw', o !== undefined ? o === -90 : a === 270); };
+    side(); addEventListener('orientationchange', side); addEventListener('resize', side);
   };
   document.body ? add() : addEventListener('DOMContentLoaded', add);
 })();
