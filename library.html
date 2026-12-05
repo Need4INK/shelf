@@ -5,7 +5,7 @@
 <script>if(top!==self){try{if(/frame\.html$/.test(parent.location.pathname))document.documentElement.style.cssText+=';--sat:47px;--sab:34px'}catch(e){}}else if(Math.min(screen.width,screen.height)>=600)location.replace('frame.html#'+encodeURIComponent((location.pathname.split('/').pop()||'index.html')+location.search+location.hash))</script>   <!-- iPad/laptop: shown inside an iPhone-sized screen, see frame.html -->
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="library-54">
+<meta name="app-version" content="library-55">
 <script>if(/^#perf/.test(location.hash))document.write('<script src="perf.js"><\/script>')</script>   <!-- hidden measuring mode, see perf.js -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -147,7 +147,7 @@ const list = qs.get('list') === 'wishlist' ? 'wishlist' : 'owned';
 const genre = list === 'owned' && GENRES.includes(qs.get('genre')) ? qs.get('genre') : null;
 let books = [], shown = [], wasEmpty = false;
 // sort order (order only, nothing saved in the books changes); the choice is remembered for Library, genres and Wishlist
-const SORTS = { newest: 'Newest first', title: 'Title A–Z', author: 'Author A–Z', rating: 'Rating high–low' };
+const SORTS = { newest: 'Newest First', title: 'Title A–Z', author: 'Author A–Z', rating: 'Top Rated' };
 let sortBy = 'newest'; try { const v = localStorage.getItem('shelf.sort'); if (SORTS[v]) sortBy = v; } catch (e) {}
 let ratings = null;        // id → rating, read from the full records only while sorting by Rating (the light list has no rating)
 const coll = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
