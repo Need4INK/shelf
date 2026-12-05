@@ -6,7 +6,7 @@
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="book-74">
+<meta name="app-version" content="book-75">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -252,7 +252,7 @@ function render(){
     </div>
   </section>
 
-  <section class="card" aria-label="Details">
+  <section class="card" aria-label="Details" style="scroll-margin-top:calc(var(--sat,env(safe-area-inset-top,0px)) + 12px)">
     <h2>${editing?'Edit details':'Details'}</h2>
     <dl>
       ${rows.map(r=>`<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}
@@ -287,7 +287,8 @@ function render(){
   });
   // edit mode: Edit book → work on a copy; Save stores it (and the new cover), Cancel drops it
   const ed=document.getElementById('ed');
-  if(!editing)ed.onclick=()=>{seeking=false;draft=JSON.parse(JSON.stringify(real));editing=true;render();document.body.scrollTo({top:0,behavior:'smooth'})};
+  if(!editing)ed.onclick=()=>{seeking=false;draft=JSON.parse(JSON.stringify(real));editing=true;render();   // no jump to the top: bring the details she is about to edit into view
+    const dc=document.querySelector('section[aria-label="Details"]');if(dc)dc.scrollIntoView({block:'start',behavior:'smooth'})};
   if(editing){
   ed.onclick=async()=>{
     ed.disabled=true;const nb=draft;

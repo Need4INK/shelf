@@ -1,12 +1,12 @@
 {
- "release": "fac370f37eb3",
+ "release": "8ae31fed3046",
  "files": {
   "./": "6348a83f7e71308c2c0cfafc86a45a4778f2f6224ca30e0645d64034a34d2399",
   "add.html": "3963910fa5f3df718223c11d12ade67f945a2a9ff917331263b498db3c375efc",
   "backup.html": "3c3b4587acc680494848f9fa0ab3c29adf6314679f225f493d1fb65f9f699ef7",
   "book-frame.css": "980876e02810c696a38d89d30ca4e7d6c90cb309eb315c0ae4ceb21df4f9d269",
   "book-frame.js": "5c61bba27694737e54f93fd03d1a3eca633534c4f08395d763e8ef1f3bc90578",
-  "book.html": "b5fab3d2a746376c281c4a06e7c5aafafe1e30936612191e5b276eefc7e38b6e",
+  "book.html": "57b3b46143e74e7044524b0bc8c8c39e43bb03e9707c42b4fdd66c3e6ebe93be",
   "bookmagic.js": "94487c50e9c2588858b54011c1a038f619e07d4d5d530ecc583a7298acc51306",
   "cover-photo.js": "27e09a982a1aa7be316ae612bd11fcbdeecf8961de8a8a8d888acb5bbbb24bb1",
   "fairies.js": "d0656124717a8ace1a89fdf39621b9688c7314212e0d73ab5c3df6eb319f1843",
@@ -87,7 +87,7 @@
  "versions": {
   "add.html": "a65",
   "backup.html": "backup-51",
-  "book.html": "book-74",
+  "book.html": "book-75",
   "index.html": "home-246",
   "library.html": "library-57",
   "search.html": "search-23"
