@@ -6,7 +6,7 @@
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="a63">
+<meta name="app-version" content="a64">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Add Book</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -416,8 +416,11 @@ function showBook(b) {
   const fp = found = wished && Store.hasPic(same.cover) ? Promise.resolve(null) : Store.findCover(b);
   if (photo) setBook(bkEl, { ...plainB, cover: photoURL });
   else { setBook(bkEl, plainB); const ph = bkEl.querySelector('.bk-ph'); ph.classList.add('finding'); ph.querySelector('span').textContent = 'finding cover…'; }
+  // from Home's "You might like": show the cover Home already keeps on the phone at once, while the sharper one downloads
+  if (sugKey && sugCov && !photo && 'caches' in window) caches.open('shelf-sug').then(c => c.match(`https://covers.openlibrary.org/b/id/${sugCov}-M.jpg`)).then(r => r && r.blob())
+    .then(bl => { if (!bl || found !== fp || photo || foundURL) return; foundURL = URL.createObjectURL(bl); setBook(bkEl, { ...plainB, cover: foundURL }); }).catch(() => {});
   fp.then(p => { if (found !== fp || photo) return;
-    if (p) { foundURL = URL.createObjectURL(p.blob); setBook(bkEl, { ...plainB, cover: foundURL, color: p.color }); } else setBook(bkEl, plainB); });
+    if (p) { if (foundURL) URL.revokeObjectURL(foundURL); foundURL = URL.createObjectURL(p.blob); setBook(bkEl, { ...plainB, cover: foundURL, color: p.color }); } else if (!foundURL) setBook(bkEl, plainB); });
   $('covcam').onclick = async () => {
     // the cover now: her photo (not added yet) or the downloaded cover (when it comes)
     const cur = photo ? { blob: photo } : fp.then(p => p && { blob: p.blob });

@@ -1,8 +1,8 @@
 {
- "release": "1ce23078cbe1",
+ "release": "e364df94882e",
  "files": {
   "./": "6348a83f7e71308c2c0cfafc86a45a4778f2f6224ca30e0645d64034a34d2399",
-  "add.html": "c7ad1b9969089caea7f97d0a967f39396aff5c12ffdcdd5a97f40ed9a6237076",
+  "add.html": "e860649779ebe7c20c2aea97f17682cb7e961fc65343cf0666046c83edb68a7b",
   "backup.html": "3c3b4587acc680494848f9fa0ab3c29adf6314679f225f493d1fb65f9f699ef7",
   "book-frame.css": "980876e02810c696a38d89d30ca4e7d6c90cb309eb315c0ae4ceb21df4f9d269",
   "book-frame.js": "5c61bba27694737e54f93fd03d1a3eca633534c4f08395d763e8ef1f3bc90578",
@@ -85,7 +85,7 @@
   "zip.js": "68bb3718414f8f67f8ae37e8cbb03597eb7e30ea4bdb00ff4b8fc46ac0a5067f"
  },
  "versions": {
-  "add.html": "a63",
+  "add.html": "a64",
   "backup.html": "backup-51",
   "book.html": "book-73",
   "index.html": "home-246",
