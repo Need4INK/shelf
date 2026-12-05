@@ -5,7 +5,7 @@
 <script>if(top!==self){try{if(/frame\.html$/.test(parent.location.pathname))document.documentElement.style.cssText+=';--sat:47px;--sab:34px'}catch(e){}}else if(Math.min(screen.width,screen.height)>=600)location.replace('frame.html#'+encodeURIComponent((location.pathname.split('/').pop()||'index.html')+location.search+location.hash))</script>   <!-- iPad/laptop: shown inside an iPhone-sized screen, see frame.html -->
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
-<meta name="app-version" content="library-52">
+<meta name="app-version" content="library-53">
 <script>if(/^#perf/.test(location.hash))document.write('<script src="perf.js"><\/script>')</script>   <!-- hidden measuring mode, see perf.js -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -26,7 +26,9 @@ h1{font:italic 40px/1.1 "IM Fell English",Georgia,serif;color:#f1cf7c;text-shado
 html{height:100%;overflow:hidden;overscroll-behavior:none}
 body{overscroll-behavior:none}
 .case::before{content:"";float:left;width:1px;margin-right:-1px;height:calc(100% + 1px)}
-.case{position:fixed;left:0;right:0;top:var(--top,180px);bottom:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none;
+/* UAT row 27: once the shelves slid sideways under the thumb. A scrolling box with overflow-y:auto also scrolls
+   sideways if anything pokes out a pixel (plank ends, rounding). Lock it to up/down only. */
+.case{position:fixed;left:0;right:0;top:var(--top,180px);bottom:0;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none;
  box-sizing:border-box;padding:24px 8px calc(171px / 851 * 824 * var(--S,.4577) + var(--sab,env(safe-area-inset-bottom,0px)) + 12px)}
 /* F12: the soft fade at the top of the shelves. It used to be a mask on the scrolling case (re-composited while scrolling);
    now a still strip above it paints the page background again (same gradient, same place), fading out over 38px. Looks the same. */
