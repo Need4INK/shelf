@@ -1,7 +1,7 @@
 /* Shelf launch intro: "Moonlit Mist & Smoke-Word Intro", the original animation (git history before home-220)
    rebuilt on a lighter engine (Dec 2026): same look, timings and feel, smoother on the phone.
    The lavender mist (same as the launch image) clears. Each word waits for a tap anywhere (a faint
-   ripple shows where, in the lower third; early taps count), then gathers out of smoke, trembles a
+   ripple shows where, in the lower third; early taps count), then puffs out of smoke, swells a
    moment and goes poof. The last word's poof grows into a full-screen mist, which clears over Home
    once Home is ready. Words come from intro.txt.
 
@@ -71,7 +71,7 @@
     mistClear: 3.9,   // opening mist clears (s)
     firstWord: 1.5,   // word 1 may start here (after its tap)
     gap: 1.0,         // each next word may start this long after the previous one (after its tap)
-    grow: 0.3,        // a word gathers out of scattered smoke
+    grow: 0.3,        // a word puffs out of a small cloud of smoke
     hold: 0.35,       // stays a moment, swelling (original 0.1, trembling; his wish: ~0.9 s on screen as a word)
     fade: 1.0,        // then goes poof
     last: { gap: 0.9, grow: 0.3, hold: 0.45 },   // the last word: readable a moment longer; its poof
@@ -92,6 +92,7 @@
   const font = px => `italic 600 ${px.toFixed(2)}px ${FONT}`;
   const SLOW = location.hash === '#slowintro' ? 6 : 1;
 
+  const backOut = x => { x -= 1; return 1 + x * x * (2.6 * x + 1.6); };   // overshoots a little, then settles
   const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
   const sm = (a, b, v) => { const x = clamp((v - a) / Math.max(1e-4, b - a), 0, 1); return x * x * (3 - 2 * x); };
   function rng(seed) {
@@ -329,8 +330,8 @@
     }
   }
 
-  // one word, exactly as the original drew it: gathers out of scattered smoke, trembles a moment
-  // (its glow flickering, its smoke drifting up), then its soft poof
+  // one word: a small puff at its centre, the letters push out of it (home-240; before, the smoke
+  // gathered in from around the word), it swells a moment (its smoke drifting up), then its soft poof
   function drawWord(w) {
     const m = w.m, age = T - w.start, g = w.grow, hold = w.hold;
     const puffAge = Math.max(0, age - (g + hold)), p = clamp(puffAge / CFG.fade, 0, 1);
@@ -339,22 +340,27 @@
 
     // while it holds, the word swells a little, faster towards the end (pressure building), then pops
     const held = clamp(age - g, 0, hold), x = clamp(held / w.swell, 0, 1), inflate = x * x;
-    const conv = 1 - sm(0, 0.18, age), scale = (0.82 + 0.32 * sm(0, Math.max(0.05, g), age)) * (1 + INFLATE * inflate);
+    const scale = (0.82 + 0.32 * sm(0, Math.max(0.05, g), age)) * (1 + INFLATE * inflate);
     const wa = sm(0, 0.15, age) * (1 - (w.last ? sm(0.02, 0.3, p) : sm(0, 0.25, p)));
 
     wx.setTransform(R, 0, 0, R, m.x * R, m.y * R);
     wx.rotate(m.rot);
+    if (age < 0.32) {   // the small puff the word comes out of: bursts, then fades as the letters sharpen
+      const bt = age / 0.32, sb = Math.sqrt(bt);
+      cloud(m, 0.15 + 0.5 * bt, 0.35 + 0.65 * sb, 0.35 + 0.55 * sb, 0.75 * sm(0, 0.06, age) * (1 - sm(0.25, 1, bt)));
+    }
     if (wa > 0.002) {
       wx.scale(scale, scale);
-      wx.globalAlpha = wa * (0.84 + 0.12 * inflate);                // its glow brightens a touch as it swells
+      wx.globalAlpha = wa * (0.84 + 0.12 * inflate) * sm(0.08, 0.28, age);   // glow: after the puff; brightens as it swells
       wx.drawImage(m.halo, -m.hw / 2, -m.hh / 2, m.hw, m.hh);
-      const sc = m.scatter * conv, dr = m.drift, rise = held * m.fs * 0.013, grow = (1 + conv * 0.55) * (1 + 0.1 * inflate);
-      for (const q of m.pts) {
-        const r = q.r * grow;
-        wx.globalAlpha = clamp(wa * q.a, 0, 1);
+      const dr = m.drift, rise = held * m.fs * 0.013, swell = 1 + 0.1 * inflate;
+      for (const q of m.pts) {   // smoke starts packed at the centre and pushes out into the letters
+        const t = clamp((age - q.ph * 0.008) / 0.28, 0, 1), f = 0.08 + 0.92 * backOut(t);
+        const r = q.r * (1 + (1 - sm(0, 0.8, t)) * 0.7) * swell;
+        wx.globalAlpha = clamp(wa * q.a * (0.55 + 0.45 * sm(0, 0.5, t)), 0, 1);
         wx.drawImage(q.s,
-          q.x + Math.cos(q.ang) * sc + Math.sin(T * 2.4 + q.ph) * dr - r,
-          q.y + Math.sin(q.ang) * sc + Math.cos(T * 2.1 + q.ph) * dr - rise - r, r * 2, r * 2);
+          q.x * f + Math.sin(T * 2.4 + q.ph) * dr - r,
+          q.y * f + Math.cos(T * 2.1 + q.ph) * dr - rise - r, r * 2, r * 2);
       }
       wx.scale(1 / scale, 1 / scale);
     }
@@ -363,29 +369,32 @@
     // the poof: the original's soft round cloud (puffs in a small picture, given a soft edge and
     // the lavender, then placed); the last one swells and melts into the closing mist
     const ca = sm(0, 0.2, p) * (w.last ? 1 - sm(0.3, 0.75, cover) : 1 - sm(0.32, 1, p));
-    if (ca > 0.002) {
-      const b = m.bx, swell = 1 + 0.45 * sm(0, 1, p);
-      b.setTransform(1, 0, 0, 1, 0, 0);
-      b.globalCompositeOperation = 'source-over';
-      b.clearRect(0, 0, 280, 280);
-      for (const q of m.nodes) {
-        const x = 140 + (q.nx + q.vx * p + Math.sin(p * 3.4 + q.ph) * 0.032 * p) * 280;
-        const y = 140 + (q.ny + q.vy * p + Math.cos(p * 3 + q.ph) * 0.032 * p) * 280;
-        const rad = q.r * swell * 140, c = Math.cos(q.ph + p), n = Math.sin(q.ph + p);
-        b.setTransform(c, n, -n, c, x, y);
-        b.globalAlpha = q.a;
-        b.drawImage(q.s, -rad, -rad, rad * 2, rad * 2);
-      }
-      b.setTransform(1, 0, 0, 1, 0, 0);
-      b.globalAlpha = 1;
-      b.globalCompositeOperation = 'destination-in'; b.drawImage(poofMask, 0, 0);
-      b.globalCompositeOperation = 'source-atop'; b.drawImage(poofTint, 0, 0);
-      b.globalCompositeOperation = 'source-over';
-      const fill = (w.last ? 1 + 0.8 * sm(0, 0.75, cover) : 1) * (1 + INFLATE);   // from the swollen word
-      wx.globalAlpha = ca;
-      wx.drawImage(m.buf, -m.pw * fill / 2, -m.ph * fill / 2, m.pw * fill, m.ph * fill);
-    }
+    if (ca > 0.002) cloud(m, p, 1 + 0.45 * sm(0, 1, p), (w.last ? 1 + 0.8 * sm(0, 0.75, cover) : 1) * (1 + INFLATE), ca);   // from the swollen word
     return true;
+  }
+
+  // a soft round cloud of puffs (drawn in a small picture, given a soft edge and the lavender, then
+  // placed): the poof at progress p, size `fill`; also the small puff each word comes out of
+  function cloud(m, p, swell, fill, alpha) {
+    const b = m.bx;
+    b.setTransform(1, 0, 0, 1, 0, 0);
+    b.globalCompositeOperation = 'source-over';
+    b.clearRect(0, 0, 280, 280);
+    for (const q of m.nodes) {
+      const x = 140 + (q.nx + q.vx * p + Math.sin(p * 3.4 + q.ph) * 0.032 * p) * 280;
+      const y = 140 + (q.ny + q.vy * p + Math.cos(p * 3 + q.ph) * 0.032 * p) * 280;
+      const rad = q.r * swell * 140, c = Math.cos(q.ph + p), n = Math.sin(q.ph + p);
+      b.setTransform(c, n, -n, c, x, y);
+      b.globalAlpha = q.a;
+      b.drawImage(q.s, -rad, -rad, rad * 2, rad * 2);
+    }
+    b.setTransform(1, 0, 0, 1, 0, 0);
+    b.globalAlpha = 1;
+    b.globalCompositeOperation = 'destination-in'; b.drawImage(poofMask, 0, 0);
+    b.globalCompositeOperation = 'source-atop'; b.drawImage(poofTint, 0, 0);
+    b.globalCompositeOperation = 'source-over';
+    wx.globalAlpha = alpha;
+    wx.drawImage(m.buf, -m.pw * fill / 2, -m.ph * fill / 2, m.pw * fill, m.ph * fill);
   }
 
   /* ---------- taps ("casting the spell"): anywhere, counted, so quick taps keep the usual pace ---------- */
