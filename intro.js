@@ -82,7 +82,7 @@
   // where each word sits (fraction of the screen from the centre), its tilt and size
   const LAYOUT = [
     { dx: -0.013, dy: -0.128, rot: -12.1, scale: 1 },
-    { dx: 0.064, dy: 0.012, rot: 10.2, scale: 1 },
+    { dx: 0.000, dy: 0.012, rot: 10.2, scale: 1 },
     { dx: 0.030, dy: -0.091, rot: -9.4, scale: 2 }      // the last word
   ];
   const INFLATE = 0.08;      // how much a word swells before it pops (0.08 = 8%)
@@ -237,15 +237,33 @@
     return P;
   }
   function mistCover(c, P) {
-    mistStart(sm(0.6, 1, c));
+    const fill = sm(0.6, 1, c);
+    mistStart(fill);
+    topReset(fill);
     for (const q of P) {
       const t = clamp((c - q.d) / (1 - q.d), 0, 1);
       if (t <= 0) continue;
-      const e = sm(0, 1, t);
-      puff(q.s, q.sx + (q.x - q.sx) * e, q.sy + (q.y - q.sy) * e, q.r * (0.6 + 0.4 * e), q.rot - q.spin * (1 - e) * 0.6, sm(0, 0.85, t));
+      const e = sm(0, 1, t), x = q.sx + (q.x - q.sx) * e, y = q.sy + (q.y - q.sy) * e, r = q.r * (0.6 + 0.4 * e), a = sm(0, 0.85, t);
+      puff(q.s, x, y, r, q.rot - q.spin * (1 - e) * 0.6, a);
+      topAdd(x, y, r, a);
     }
     mistEnd();
+    return topMist();
   }
+  // how much mist there is just under the status bar (for the strip), worked out from the same puffs
+  // as they are drawn (home-242: a fixed curve can't follow the random puffs; the strip lit up early)
+  const TOP_X = [0.3, 0.44, 0.58], TOP_Y = 0.085, topLeft = [1, 1, 1];   // where: between the clock and the icons
+  function topReset(fill) { topLeft.fill(1 - fill); }
+  function topAdd(x, y, r, a) {
+    if (a <= 0.01) return;
+    const dy = (y - H * TOP_Y) / r;
+    if (dy * dy >= 1) return;
+    for (let i = 0; i < 3; i++) {
+      const dx = (x - W * TOP_X[i]) / r, d2 = dx * dx + dy * dy;
+      if (d2 < 1) topLeft[i] *= 1 - Math.min(1, a) * 0.7 * (1 - d2) * (1 - d2) * (1 - d2);   // a puff picture: dense middle, soft edge
+    }
+  }
+  function topMist() { return 1 - (topLeft[0] + topLeft[1] + topLeft[2]) / 3; }
 
   /* ---------- words ---------- */
   let seq = [];
@@ -462,9 +480,9 @@
      did) it follows the mist: mist lavender ↔ dark, or ↔ the sky's colour at the end. Written only when
      it changes, at most 20 times a second. */
   const MIST_TOP = [216, 207, 235], DARK = [14, 4, 22];   // the mist's shade at the top (measured on his recording)
-  // how much mist there is just under the strip, measured frame by frame on his recordings (home-235/236):
-  // while the closing mist covers (by c) and while it clears over Home (by q); read between the points
-  const COVER_CURVE = [[0, 0], [0.12, 0], [0.15, 0.04], [0.17, 0.12], [0.2, 0.22], [0.23, 0.33], [0.26, 0.52], [0.29, 0.7], [0.33, 0.8], [0.4, 0.87], [0.5, 0.9], [0.6, 0.93], [0.7, 0.97], [0.8, 1], [1, 1]];   // re-measured home-241: the strip lit up before the mist reached the top
+  // how much mist there is just under the strip while it clears over Home (by q), measured frame by
+  // frame on his recordings (home-235/236); read between the points. (While the closing mist covers,
+  // mistCover works it out from the puffs themselves.)
   const CLEAR_CURVE = [[0, 1], [0.3, 0.92], [0.4, 0.85], [0.45, 0.75], [0.5, 0.58], [0.55, 0.35], [0.6, 0.12], [0.7, 0], [1, 0]];
   function curve(pts, v) {
     for (let i = 1; i < pts.length; i++) if (v <= pts[i][0]) {
@@ -543,8 +561,7 @@
             if (ip) ip.mark('last word poofs: closing mist');
           }
           const c = clamp((T - coverAt) / CFG.cover, 0, 1);
-          mistCover(c, endPuffs);
-          stripColour(curve(COVER_CURVE, c), DARK);
+          stripColour(mistCover(c, endPuffs), DARK);
           if (c >= 1) {
             // the screen is all mist: show Home under it now, so its first drawing is never seen
             phase = 'hold';
