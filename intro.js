@@ -464,7 +464,7 @@
   const MIST_TOP = [216, 207, 235], DARK = [14, 4, 22];   // the mist's shade at the top (measured on his recording)
   // how much mist there is just under the strip, measured frame by frame on his recordings (home-235/236):
   // while the closing mist covers (by c) and while it clears over Home (by q); read between the points
-  const COVER_CURVE = [[0, 0], [0.08, 0.06], [0.13, 0.19], [0.18, 0.33], [0.25, 0.52], [0.3, 0.62], [0.4, 0.74], [0.53, 0.89], [0.78, 1], [1, 1]];
+  const COVER_CURVE = [[0, 0], [0.12, 0], [0.15, 0.04], [0.17, 0.12], [0.2, 0.22], [0.23, 0.33], [0.26, 0.52], [0.29, 0.7], [0.33, 0.8], [0.4, 0.87], [0.5, 0.9], [0.6, 0.93], [0.7, 0.97], [0.8, 1], [1, 1]];   // re-measured home-241: the strip lit up before the mist reached the top
   const CLEAR_CURVE = [[0, 1], [0.3, 0.92], [0.4, 0.85], [0.45, 0.75], [0.5, 0.58], [0.55, 0.35], [0.6, 0.12], [0.7, 0], [1, 0]];
   function curve(pts, v) {
     for (let i = 1; i < pts.length; i++) if (v <= pts[i][0]) {
