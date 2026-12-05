@@ -464,8 +464,9 @@ const Store = (() => {
   background:radial-gradient(circle at 50% 45%,#2a1238,#0e0416 72%);touch-action:none}
  html,body{overflow:hidden!important}}
 #turnMe .tm{position:relative;width:340px;padding:44px 40px 40px;text-align:center;color:#f3e6cc;
- background:linear-gradient(rgba(40,8,46,.25),rgba(20,4,26,.45)),url(img/panel.jpg) center/cover;box-shadow:0 10px 30px rgba(0,0,0,.6)}
-#turnMe .tm::before{content:"";position:absolute;inset:0;pointer-events:none;border-style:solid;border-color:transparent;border-width:42px;border-image:url(img/card_frame.webp) 190 stretch}
+ border-radius:30px;
+ background:linear-gradient(rgba(40,8,46,.25),rgba(20,4,26,.45)),url(img/panel.jpg) center/cover;box-shadow:0 10px 22px rgba(0,0,0,.5),inset 0 0 30px rgba(0,0,0,.4)}
+#turnMe .tm::before{content:"";position:absolute;inset:-3px;pointer-events:none;border-style:solid;border-color:transparent;border-width:42px;border-image:url(img/card_frame.webp) 190 stretch}
 #turnMe svg{width:78px;height:78px;display:block;margin:0 auto 6px}
 #turnMe .ph{transform-origin:40px 40px;animation:tmTurn 2.6s ease-in-out infinite}
 @keyframes tmTurn{0%,25%{transform:rotate(-90deg)}55%,100%{transform:rotate(0)}}
