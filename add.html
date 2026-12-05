@@ -6,7 +6,7 @@
 <style>html{background:#0e0416;color-scheme:dark;scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Cache-Control" content="no-cache">
-<meta name="app-version" content="a62">
+<meta name="app-version" content="a63">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Add Book</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -383,7 +383,9 @@ function sameBook(b) {
   return books.find(x => plain(x.title) === t && (!ba.length || !(x.authors || []).length || (x.authors || []).some(a => ba.includes(surname(a))))) || null;
 }
 const since = t => t ? ' since ' + new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+const sugCov = /^\d{1,12}$/.test(qp.get('cov') || '') ? +qp.get('cov') : 0;   // the cover Home showed (Open Library picture number)
 function showBook(b) {
+  if (sugKey && sugCov && !b.olCover) b = { ...b, olCover: sugCov };   // kept on the book, so "Find cover online" finds it later too
   const same = sameBook(b), wished = same && same.status === 'wishlist';
   // from her Wishlist: start from what she already chose there (genre, series)
   if (wished && !b.series && same.series) b = { ...b, series: same.series, seriesNo: same.seriesNo };

@@ -84,7 +84,7 @@ function renderWish(){
     if(sugURL)URL.revokeObjectURL(sugURL);sugURL=url;setBook(el,{title,cover:url})});
 }
 document.querySelectorAll('#nook .cr-title,#nook .cr-author,#nook .la-when,#wiBook').forEach(e=>{e.style.cursor='pointer';e.addEventListener('click',()=>{
-  if(wishId==='sug'&&sug){const q=new URLSearchParams({list:'wishlist',suggest:sug.k,title:sug.t});if(sug.a[0])q.set('author',sug.a[0]);if(sug.i[0])q.set('isbn',sug.i[0]);location.href='add.html?'+q}
+  if(wishId==='sug'&&sug){const q=new URLSearchParams({list:'wishlist',suggest:sug.k,title:sug.t});if(sug.a[0])q.set('author',sug.a[0]);if(sug.i[0])q.set('isbn',sug.i[0]);q.set('cov',sug.c);location.href='add.html?'+q}
   else if(wishId)location.href='book.html?id='+encodeURIComponent(wishId)})});
 addEventListener('pageshow',()=>{wishId=null});   // coming back to Home: a new teaser
 document.querySelectorAll('#reading .cr-title,#reading .cr-author,#reading .la-when,#laBook').forEach(e=>{e.style.cursor='pointer';e.addEventListener('click',()=>{
@@ -142,7 +142,7 @@ if(document.fonts)document.fonts.ready.then(()=>{const q=document.getElementById
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)showQuote()});
 
 /* ---------- offline + auto-update ---------- */
-const APP_VERSION='home-245';
+const APP_VERSION='home-246';
 // fetch fresh copies of the saved pictures in the background; a picture is swapped only once its new copy
 // has fully arrived, and unchanged ones are left alone (the server answers 'not changed' cheaply).
 // Resolves true if any picture actually changed.

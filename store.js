@@ -407,8 +407,14 @@ const Store = (() => {
     };
     const isbns = [b.isbn13, b.isbn10].filter(Boolean);
     try {
+      if (b.olCover && left()) { const p = await grab(`https://covers.openlibrary.org/b/id/${b.olCover}-L.jpg?default=false`); if (p) return p; }   // the cover she saw on Home
       for (const i of isbns) { if (!left()) return null; const p = await grab(`https://covers.openlibrary.org/b/isbn/${i}-L.jpg?default=false`); if (p) return p; }
       if (b.gbCover && left()) { const p = await grab(gbBig(b.gbCover)); if (p) return p; }   // Google's picture from the lookup just done
+      if (b.title && left()) {   // Open Library by title and author: the book's best-known cover, not just this edition's
+        try { const r = await fetch('https://openlibrary.org/search.json?limit=1&fields=cover_i&title=' + encodeURIComponent(b.title) + ((b.authors || [])[0] ? '&author=' + encodeURIComponent(b.authors[0]) : ''), { signal: ctl.signal });
+          const d = r.ok ? await r.json() : null, c = d && d.docs && d.docs[0] && d.docs[0].cover_i;
+          if (c && left()) { const p = await grab(`https://covers.openlibrary.org/b/id/${c}-L.jpg?default=false`); if (p) return p; } } catch (e) {}
+      }
       const qs = b.gbCover ? [] : isbns.map(i => 'isbn:' + i);
       if (b.title) qs.push('intitle:' + b.title + ((b.authors || [])[0] ? ' inauthor:' + b.authors[0] : ''));
       for (const q of qs) {
