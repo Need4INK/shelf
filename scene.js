@@ -104,10 +104,10 @@ function wxTint(sp,col){const k=rgb(col);if(k===sp.key)return sp.cv;sp.key=k;con
   q.globalCompositeOperation='copy';q.drawImage(wxPuff,0,0);q.globalCompositeOperation='source-in';q.fillStyle=k;q.fillRect(0,0,64,64);q.globalCompositeOperation='source-over';return sp.cv}
 // fog banks: long, flat, slowly drifting (b = behind the castle, else in front)
 seed=63;const wxFog=[];for(let i=0;i<9;i++)wxFog.push({x:rnd()*W,y:i<5?175+rnd()*70:200+rnd()*80,w:260+rnd()*260,h:34+rnd()*30,v:(4+rnd()*6)*(i%2?1:-1),b:i<5});
-// rain and snow: fixed pools, only part of them used for lighter weather
+// rain and snow: fixed pools, only part of them used for lighter weather (snow: sqrt, so light snow still shows)
 const wxDrops=[],wxFlakes=[];
 for(let i=0;i<110;i++)wxDrops.push({x:Math.random()*(W+80),y:Math.random()*360-20,z:.4+Math.random()*.6});
-for(let i=0;i<80;i++)wxFlakes.push({x:Math.random()*W,y:Math.random()*360-20,z:.35+Math.random()*.65,p:Math.random()*6.3});
+for(let i=0;i<200;i++)wxFlakes.push({x:Math.random()*W,y:Math.random()*360-20,z:.35+Math.random()*.65,p:Math.random()*6.3});
 let wxBolt=-1,wxNextBolt=6;
 // hidden demo (no UI): index.html#weather shows all seven in turn, 8 s each; #weather-rain (or -clear, -partly,
 // -overcast, -snow, -fog, -storm) holds one. Day and night still run as usual (the wand works too).
@@ -138,7 +138,7 @@ function wxFall(c,dt,night){
       if(d.y>340){d.y-=370;d.x=Math.random()*(W+80)}if(d.x<-20)d.x+=W+80;
       const L=8+10*d.z;c.moveTo(d.x,d.y);c.lineTo(d.x+L*.17,d.y-L)}
     c.strokeStyle=rgb(mix([225,232,245],[160,156,205],night),.3+.2*wxV[2]);c.lineWidth=1;c.lineCap='round';c.stroke()}
-  const ns=Math.round(wxFlakes.length*wxV[3]);
+  const ns=Math.round(wxFlakes.length*Math.sqrt(wxV[3]));
   if(ns>0){c.beginPath();
     for(let i=0;i<ns;i++){const f=wxFlakes[i];f.y+=(16+22*f.z)*dt*sp;f.x+=(Math.sin(f.y*.03+f.p)*10*f.z-4)*dt*sp;
       if(f.y>338){f.y=-8;f.x=Math.random()*W}if(f.x<-5)f.x+=W+10;
@@ -902,7 +902,7 @@ function draw(){
   if(fitBand(frontB)||mNeed||frontB.on){const fc=frontB.ctx;wipe(frontB);frontB.on=mNeed;
     if(mNeed){const g=fc.createLinearGradient(0,60,0,290);g.addColorStop(0,rgb(wxFogC,.1*wxV[4]));g.addColorStop(1,rgb(wxFogC,.5*wxV[4]));fc.fillStyle=g;fc.fillRect(0,60,W,H-60);   // mist in front of the castle too
       wxFogBanks(fc,false,t,dt)}}
-  const rNeed=Math.round(wxDrops.length*wxV[2])>0||Math.round(wxFlakes.length*wxV[3])>0;
+  const rNeed=Math.round(wxDrops.length*wxV[2])>0||Math.round(wxFlakes.length*Math.sqrt(wxV[3]))>0;
   if(fitBand(fallB)||rNeed||fallB.on){wipe(fallB);fallB.on=rNeed;if(rNeed)wxFall(fallB.ctx,dt,night)}
   // candle
   const auto=alt<.06?1:0;
