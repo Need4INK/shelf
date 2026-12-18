@@ -431,13 +431,20 @@ function drawDragon(c,d,t,dt,P){
 const L1=(a,b,k)=>a+(b-a)*Math.min(1,k);
 // Santa (Christmas nights: the evenings of 24, 25 and 26 December, until the next morning; #santa forces it, for testing)
 function santaNight(){if(/santa/.test(location.hash))return true;const d=new Date(simMs-12*3600e3);return d.getMonth()===11&&d.getDate()>=24&&d.getDate()<=26}
+let santaGlow=null;
 function drawSanta(c,f,t){
   const dir=f.v>0?1:-1,dark='#0f0420',y=f.y+Math.sin(t*1.1+f.ph)*5;
   c.save();c.translate(f.x,y);c.scale(f.s*dir,f.s);
-  // gold sparkle trail behind the sleigh
-  for(let k=0;k<16;k++){const q=k/16,a=(1-q)*(.45+.55*Math.sin(t*9+k*2.3+f.ph));if(a<=.03)continue;
-    const xx=-82-k*4.2,yy=6+Math.sin(t*3+k*.7)*3*q+q*5,r=1.5*(1-q*.5);
-    c.fillStyle=`rgba(255,226,150,${a.toFixed(2)})`;c.fillRect(xx-r/2,yy-r/2,r,r)}
+  // his own soft golden glow, so the team shows on a dark or cloudy sky too (made once, then copied)
+  if(!santaGlow){santaGlow=document.createElement('canvas');santaGlow.width=128;santaGlow.height=64;const q=santaGlow.getContext('2d');
+    const g=q.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,230,180,.62)');g.addColorStop(.45,'rgba(255,216,160,.3)');g.addColorStop(1,'rgba(255,200,140,0)');
+    q.setTransform(2,0,0,1,0,0);q.fillStyle=g;q.fillRect(0,0,64,64)}
+  c.globalAlpha=.85+.15*Math.sin(t*1.7+f.ph);c.drawImage(santaGlow,-96,-30,172,52);c.globalAlpha=1;
+  // gold sparkle trail behind the sleigh; every fourth one twinkles as a little star
+  for(let k=0;k<18;k++){const q=k/18,a=(1-q)*(.55+.45*Math.sin(t*9+k*2.3+f.ph));if(a<=.03)continue;
+    const xx=-82-k*3.8,yy=6+Math.sin(t*3+k*.7)*3*q+q*5,r=2.3*(1-q*.5);
+    c.fillStyle=`rgba(255,232,165,${a.toFixed(2)})`;c.fillRect(xx-r/2,yy-r/2,r,r);
+    if(k%4===1&&a>.5){const l=r*2.2;c.fillRect(xx-l,yy-.4,2*l,.8);c.fillRect(xx-.4,yy-l,.8,2*l)}}
   c.fillStyle=dark;c.strokeStyle=dark;c.lineCap='round';c.lineJoin='round';
   // reins: from Santa's hand over the team to the lead reindeer
   const rb=i=>Math.sin(t*7+f.ph-i*.9)*1.5;
