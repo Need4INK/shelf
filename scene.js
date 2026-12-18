@@ -480,6 +480,52 @@ function drawSanta(c,f,t){
       c.fillStyle=gl;c.fillRect(nx-6,ny-6,12,12);c.fillStyle='#ff4a36';c.beginPath();c.arc(nx,ny,1.3,0,7);c.fill();c.fillStyle=dark}}
   c.restore();
 }
+// Fireworks (the nights of 31 December and 23 March, until the next morning; #fireworks forces it, for testing):
+// rockets rise from behind the hills and burst over the castle, on the flyers' canvas (behind the castle, like the flyers)
+function fireworksNight(){if(/fireworks/.test(location.hash))return true;const d=new Date(simMs-12*3600e3),m=d.getMonth(),n=d.getDate();return m===11&&n===31||m===2&&n===23}
+const FWCOL=[[255,214,120],[255,125,175],[195,155,255],[125,220,255],[255,115,95],[150,255,175],[255,246,232]];
+const fws=[];let fwNext=0,fwGlow=null;
+function fwStep(t,dt,night){
+  if(night>.6&&fireworksNight()&&t>fwNext&&fws.length<6){
+    const x=150+Math.random()*(W-270),s=.75+Math.random()*.3,y0=ridgeY(x)+12;
+    fws.push({k:'r',x,y:y0,x0:x,y0,ty:45+Math.random()*105,age:0,L:1.15+Math.random()*.45,wob:(Math.random()-.5)*14,s});
+    // just after midnight on New Year's Day: a busier show for ten minutes
+    const d=new Date(simMs),rush=d.getMonth()===0&&d.getDate()===1&&d.getHours()===0&&d.getMinutes()<10;
+    fwNext=t+(rush?.25+Math.random()*.55:.8+Math.random()*2.2)}
+  const drag=Math.exp(-2.4*dt);
+  for(let i=fws.length-1;i>=0;i--){const f=fws[i];f.age+=dt;
+    if(f.k==='r'){const p=Math.min(1,f.age/f.L),e=1-(1-p)*(1-p);f.x=f.x0+f.wob*p*p;f.y=f.y0+(f.ty-f.y0)*e;
+      if(p>=1){const n=64+(Math.random()*24|0),R=(180+Math.random()*60)*f.s,c1=FWCOL[Math.random()*FWCOL.length|0],c2=Math.random()<.35?FWCOL[Math.random()*FWCOL.length|0]:c1,pt=[];
+        for(let j=0;j<n;j++){const a=(j+Math.random()*.6)/n*6.2832,v=R*(.9+Math.random()*.15)*Math.sqrt(1-Math.random()**2);   // a ball of sparks seen from the side: a full disc, densest at the rim
+          pt.push({x:f.x,y:f.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v})}
+        fws[i]={k:'b',x:f.x,y:f.y,s:f.s,age:0,L:2+Math.random()*.6,c1,c2,p:pt}}
+    }else{if(f.age>=f.L){fws.splice(i,1);continue}
+      for(const q of f.p){q.vx*=drag;q.vy=q.vy*drag+30*dt;q.x+=q.vx*dt;q.y+=q.vy*dt}}}
+}
+function drawFireworks(c,t,rects){
+  if(!fws.length)return;
+  if(!fwGlow){fwGlow=document.createElement('canvas');fwGlow.width=fwGlow.height=64;const q=fwGlow.getContext('2d'),g=q.createRadialGradient(32,32,0,32,32,32);
+    g.addColorStop(0,'rgba(255,240,215,.9)');g.addColorStop(.35,'rgba(255,215,170,.35)');g.addColorStop(1,'rgba(255,200,150,0)');q.fillStyle=g;q.fillRect(0,0,64,64)}
+  c.save();c.globalCompositeOperation='lighter';c.lineCap='round';
+  for(const f of fws){
+    if(f.k==='r'){const p=f.age/f.L,tl=(20-12*p)*f.s;   // rising rocket: a bright head with a short fading tail
+      c.strokeStyle='rgba(255,215,165,.55)';c.lineWidth=1.4*f.s;c.beginPath();c.moveTo(f.x,f.y);c.lineTo(f.x-f.wob*.1,f.y+tl);c.stroke();
+      c.fillStyle='rgba(255,245,225,.95)';c.fillRect(f.x-1.2,f.y-1.2,2.4,2.4);
+      if(rects)rects.push([f.x-8,f.y-6,16,tl+12]);continue}
+    const q=f.age/f.L,a=Math.pow(1-q,1.3),tw=q>.55;   // burst: streaks fade and slow; at the end they twinkle out
+    if(f.age<.35&&!wxReduce){c.globalAlpha=(1-f.age/.35)*.75;const r=60*f.s;c.drawImage(fwGlow,f.x-r,f.y-r,2*r,2*r);c.globalAlpha=1}
+    let x0=f.x,x1=f.x,y0=f.y,y1=f.y;
+    for(let pass=0;pass<2;pass++){const core=pass===1;
+      for(const col of f.c1===f.c2?[f.c1]:[f.c1,f.c2]){
+        c.strokeStyle=rgb(core?mix(col,[255,255,255],.6):col,core?a*.8:a);c.lineWidth=(core?1:2.2)*f.s;c.beginPath();
+        for(let j=col===f.c1?0:1;j<f.p.length;j+=f.c1===f.c2?1:2){const p=f.p[j];if(tw&&Math.sin(t*22+j*1.7)<-.25)continue;
+          c.moveTo(p.x,p.y);c.lineTo(p.x-p.vx*.06,p.y-p.vy*.06);
+          if(!pass){if(p.x<x0)x0=p.x;if(p.x>x1)x1=p.x;if(p.y<y0)y0=p.y;if(p.y>y1)y1=p.y}}
+        c.stroke()}}
+    if(rects){const r=f.age<.35?62*f.s:0;x0=Math.min(x0-12,f.x-r);x1=Math.max(x1+12,f.x+r);y0=Math.min(y0-12,f.y-r);y1=Math.max(y1+12,f.y+r);rects.push([x0,y0,x1-x0,y1-y0])}
+  }
+  c.restore();
+}
 
 /* ---------- candle ---------- */
 const DIM=.6,dimL=document.getElementById('dimL'),dimR=document.getElementById('dimR'),dimSL=document.getElementById('dimSL'),dimSR=document.getElementById('dimSR');let dimLv='',dimRv='';
@@ -875,6 +921,7 @@ function drawFlyers(c,t,P,rects){
   for(const f of fly){if(f.k==='b')drawBird(c,f,t,birdCol);else if(f.k==='s')drawSanta(c,f,t);else drawDragon(c,f,t,flyDt,P);
     if(rects){if(f.k==='s'){const r=150*f.s+10;rects.push([f.x-r,f.y-30*f.s-12,2*r,46*f.s+24]);continue}   // sleigh, team and sparkle trail: long and low
       const r=f.k==='b'?12*f.s+5:66*f.s+10;rects.push([f.x-r,f.y-r,2*r,2*r])}}   // the area each one may cover (wings, bob)
+  drawFireworks(c,t,rects);
 }
 function draw(){
   const t=performance.now()/1000,dt=Math.max(0,Math.min(.1,t-last));last=t;
@@ -898,6 +945,7 @@ function draw(){
   // flyers (behind castle for depth): move every frame
   if(t>nextSpawn&&fly.length<9)spawn(night,day,t);
   for(const f of fly){f.x+=(f.k==='d'?(f.v>0?f.sp:-f.sp):f.v)*dt}
+  fwStep(t,dt,night);
   for(let i=fly.length-1;i>=0;i--)if(fly[i].x<-140||fly[i].x>W+140)fly.splice(i,1);
   flyDt=dt;birdCol=rgb(mix([40,30,60],[20,10,35],warm));
   skyAcc+=dt;
