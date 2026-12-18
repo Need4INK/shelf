@@ -370,6 +370,9 @@ const fly=[];let nextSpawn=2;
 function spawn(night,day,now){
   if(day>.5){const n=3+(Math.random()*4|0),dir=Math.random()<.5?1:-1,y=50+Math.random()*150,v=(45+Math.random()*25)*dir;
     for(let i=0;i<n;i++)fly.push({k:'b',x:dir>0?-30-i*18-Math.random()*20:W+30+i*18+Math.random()*20,y:y+(i%2?1:-1)*i*7,v,s:.8+Math.random()*.4,ph:Math.random()*6});
+  }else if(night>.6&&santaNight()){   // Christmas nights: Santa's sleigh instead of dragons, one at a time
+    if(!fly.some(f=>f.k==='s')){const dir=Math.random()<.5?1:-1;
+      fly.push({k:'s',x:dir>0?-100:W+100,y:55+Math.random()*140,v:(35+Math.random()*20)*dir,s:.55+Math.random()*.25,ph:Math.random()*6})}
   }else if(night>.6){const dir=Math.random()<.5?1:-1,s=.55+Math.random()*.6;
     const v=(22+Math.random()*22)*dir*s;
     fly.push({k:'d',x:dir>0?-80:W+80,y:40+Math.random()*170,v,s,ph:Math.random()*6,fire:Math.random()<.45?.3+Math.random()*.4:-1,ft:0,sp:Math.abs(v),fp:0,f:0,wf:.6,pitch:0,jx:20,jy:-10,ha:0,co:2.5});
@@ -426,6 +429,50 @@ function drawDragon(c,d,t,dt,P){
   c.restore();
 }
 const L1=(a,b,k)=>a+(b-a)*Math.min(1,k);
+// Santa (Christmas nights: the evenings of 24, 25 and 26 December, until the next morning; #santa forces it, for testing)
+function santaNight(){if(/santa/.test(location.hash))return true;const d=new Date(simMs-12*3600e3);return d.getMonth()===11&&d.getDate()>=24&&d.getDate()<=26}
+function drawSanta(c,f,t){
+  const dir=f.v>0?1:-1,dark='#0f0420',y=f.y+Math.sin(t*1.1+f.ph)*5;
+  c.save();c.translate(f.x,y);c.scale(f.s*dir,f.s);
+  // gold sparkle trail behind the sleigh
+  for(let k=0;k<16;k++){const q=k/16,a=(1-q)*(.45+.55*Math.sin(t*9+k*2.3+f.ph));if(a<=.03)continue;
+    const xx=-82-k*4.2,yy=6+Math.sin(t*3+k*.7)*3*q+q*5,r=1.5*(1-q*.5);
+    c.fillStyle=`rgba(255,226,150,${a.toFixed(2)})`;c.fillRect(xx-r/2,yy-r/2,r,r)}
+  c.fillStyle=dark;c.strokeStyle=dark;c.lineCap='round';c.lineJoin='round';
+  // reins: from Santa's hand over the team to the lead reindeer
+  const rb=i=>Math.sin(t*7+f.ph-i*.9)*1.5;
+  c.lineWidth=.9;c.beginPath();c.moveTo(-47,-6);c.quadraticCurveTo(10,-2+rb(1),50,-5+rb(3));c.stroke();
+  // sleigh: runner with a front curl, struts, body
+  c.lineWidth=1.8;c.beginPath();c.moveTo(-80,11);c.lineTo(-38,11);c.quadraticCurveTo(-29,11,-29,4);c.quadraticCurveTo(-29,0,-33,1);c.stroke();
+  c.lineWidth=1.4;c.beginPath();c.moveTo(-70,5);c.lineTo(-71,11);c.moveTo(-46,5);c.lineTo(-45,11);c.stroke();
+  c.beginPath();c.moveTo(-77,-11);c.quadraticCurveTo(-79,-1,-74,6);c.lineTo(-44,6);c.quadraticCurveTo(-36,5,-35,-3);
+  c.quadraticCurveTo(-35,-8,-40,-7);c.quadraticCurveTo(-43,-1,-50,-1);c.lineTo(-70,-1);c.quadraticCurveTo(-72,-9,-77,-11);c.fill();
+  // sack, Santa (body, head, hat with bobble, arm on the reins)
+  c.beginPath();c.arc(-69,-8,6.5,0,7);c.fill();c.beginPath();c.moveTo(-71,-14);c.lineTo(-67,-17);c.lineTo(-66,-13);c.fill();
+  c.beginPath();c.arc(-57,-6,7.5,0,7);c.fill();c.beginPath();c.arc(-54,-15.5,3.8,0,7);c.fill();
+  c.beginPath();c.moveTo(-58,-17);c.quadraticCurveTo(-54,-21,-50,-17);c.quadraticCurveTo(-57,-21,-62,-25);c.closePath();c.fill();
+  c.beginPath();c.arc(-62.5,-25,1.5,0,7);c.fill();
+  c.lineWidth=2.6;c.beginPath();c.moveTo(-54,-9);c.lineTo(-47,-6);c.stroke();
+  // four reindeer, galloping in the air; the lead one has the red nose
+  for(let i=0;i<4;i++){const x=-18+i*23,by=rb(i),g=t*7+f.ph-i*.9;
+    c.beginPath();c.ellipse(x,by,8,3.6,0,0,7);c.fill();                                     // body
+    c.beginPath();c.moveTo(x-8,by-1);c.lineTo(x-10.5,by-3);c.lineTo(x-8.5,by+.5);c.fill();   // tail
+    c.lineWidth=3;c.beginPath();c.moveTo(x+5,by-1);c.quadraticCurveTo(x+8,by-4,x+11,by-8);c.stroke();   // neck
+    c.beginPath();c.ellipse(x+13,by-8.5,3.3,1.9,.25,0,7);c.fill();                          // head
+    c.lineWidth=1;c.beginPath();                                                           // antlers and ear
+    c.moveTo(x+11.5,by-10);c.quadraticCurveTo(x+10,by-15,x+7,by-17);c.moveTo(x+10,by-13.5);c.lineTo(x+12.5,by-16);c.moveTo(x+8.6,by-15.8);c.lineTo(x+9.5,by-18.5);
+    c.moveTo(x+12.5,by-10);c.quadraticCurveTo(x+12.5,by-14.5,x+10.5,by-17.5);c.moveTo(x+12,by-13.5);c.lineTo(x+14.5,by-15.5);
+    c.moveTo(x+10.5,by-9.5);c.lineTo(x+8.5,by-10.5);c.stroke();
+    c.lineWidth=1.5;c.beginPath();                                                          // legs: front tucked forward, back stretched behind
+    const a=.9+.5*Math.sin(g),b=-.9+.5*Math.sin(g+2);
+    for(const [sx,an,bend] of [[x+5,a,-1.5],[x+3.5,a-.3,-1.5],[x-5,b,1.2],[x-6.5,b+.3,1.2]]){
+      const kx=sx+5*Math.sin(an),ky=by+2+5*Math.cos(an);c.moveTo(sx,by+2);c.lineTo(kx,ky);c.lineTo(kx+4*Math.sin(an+bend),ky+4*Math.cos(an+bend))}
+    c.stroke();
+    if(i===3){const nx=x+16.2,ny=by-8,p=.75+.25*Math.sin(t*5+f.ph);                       // Rudolph's nose
+      const gl=c.createRadialGradient(nx,ny,0,nx,ny,6);gl.addColorStop(0,`rgba(255,70,50,${(.55*p).toFixed(2)})`);gl.addColorStop(1,'rgba(255,40,30,0)');
+      c.fillStyle=gl;c.fillRect(nx-6,ny-6,12,12);c.fillStyle='#ff4a36';c.beginPath();c.arc(nx,ny,1.3,0,7);c.fill();c.fillStyle=dark}}
+  c.restore();
+}
 
 /* ---------- candle ---------- */
 const DIM=.6,dimL=document.getElementById('dimL'),dimR=document.getElementById('dimR'),dimSL=document.getElementById('dimSL'),dimSR=document.getElementById('dimSR');let dimLv='',dimRv='';
@@ -818,8 +865,9 @@ function frame(){
 const SKY60=/sky60/.test(location.hash);let skyAcc=0,skyNow=true,skyDrawnGen=-1,flyDt=0,birdCol='';
 const flyB=band('skyFly',0,'top',W,H),flyR=[];castleB.cv.before(flyB.cv);   // flyers' canvas: above the sky, below the castle
 function drawFlyers(c,t,P,rects){
-  for(const f of fly){if(f.k==='b')drawBird(c,f,t,birdCol);else drawDragon(c,f,t,flyDt,P);
-    if(rects){const r=f.k==='b'?12*f.s+5:66*f.s+10;rects.push([f.x-r,f.y-r,2*r,2*r])}}   // the area each one may cover (wings, bob)
+  for(const f of fly){if(f.k==='b')drawBird(c,f,t,birdCol);else if(f.k==='s')drawSanta(c,f,t);else drawDragon(c,f,t,flyDt,P);
+    if(rects){if(f.k==='s'){const r=150*f.s+10;rects.push([f.x-r,f.y-30*f.s-12,2*r,46*f.s+24]);continue}   // sleigh, team and sparkle trail: long and low
+      const r=f.k==='b'?12*f.s+5:66*f.s+10;rects.push([f.x-r,f.y-r,2*r,2*r])}}   // the area each one may cover (wings, bob)
 }
 function draw(){
   const t=performance.now()/1000,dt=Math.max(0,Math.min(.1,t-last));last=t;
