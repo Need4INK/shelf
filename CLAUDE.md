@@ -8,6 +8,7 @@ Shelf is an iPhone Home Screen PWA (baseline iPhone 12, also iPhone 17). Plain H
 - Small, targeted changes; no rewrites, no new dependencies, no bundler.
 - When a page's code changes, bump its `<meta name="app-version">` (for index.html also `APP_VERSION` in `home.js`, keep them equal).
 - Before every commit run `python3 tools/release.py` (rewrites `release.json`: every offline file + its SHA-256). Phones install a release only when every file matches (update.js, called by Home and Add); the service worker never swaps code one file at a time. A new file is included automatically; files to leave out go in SKIP in the script. Never edit `release.json` by hand.
+- Every new Home effect must sign up to the test panel (`index.html#test`, test.js) with one line next to its own code: `self.TestPanel&&TestPanel.add('Name',{Label:()=>{…}},()=>{/*undo for Reset*/})` (a function returning true/false = on/off button). Without #test the line does nothing.
 - Never change her saved data format without a migration; never risk losing books or covers.
 - Show the diff and get approval before committing or pushing.
 - Work happens on `dev`. `main` is live on her phone: change it only when the owner says "go live" (merge dev → main). All `v*-release` branches are frozen releases (locked on GitHub): never change them.

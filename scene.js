@@ -114,6 +114,8 @@ let wxBolt=-1,wxNextBolt=6;
 let wxDemo=-2;
 function wxHash(){const m=/^#weather(?:-(\w+))?$/.exec(location.hash);wxDemo=!m?-2:!m[1]||typeof Weather==='undefined'?-1:Weather.NAMES.indexOf(m[1])}
 wxHash();addEventListener('hashchange',wxHash);
+self.TestPanel&&TestPanel.add('Time of day',{Dawn:()=>{wandCycle=false;__preview(RISE)},Day:()=>{wandCycle=false;__preview((RISE+SET)/2)},Dusk:()=>{wandCycle=false;__preview(SET)},Night:()=>{wandCycle=false;__preview(23)},'Fast day':()=>{wandCycle=false;setMode('live');setMode('demo');wandCycle=true;cycleLeft=24},Live:()=>{wandCycle=false;setMode('live')}},()=>{wandCycle=false;setMode('live')});   // test panel (#test)
+self.TestPanel&&typeof Weather!=='undefined'&&TestPanel.add('Weather',Object.fromEntries(['cycle',...Weather.NAMES].map((n,i)=>[n,()=>{wxDemo=i-1}])),()=>{wxDemo=-2});   // test panel (#test)
 // weather greys and darkens the scene colours (sky, mountains, castle, hills, haze); the moon keeps the real ones
 function wxPal(P,day,night){
   const g=wxV[1],fg=wxV[4],sn=wxV[3],ds=Math.min(1,g*.9+sn*.25),dk=1-g*(.2+.12*day);
@@ -430,7 +432,8 @@ function drawDragon(c,d,t,dt,P){
 }
 const L1=(a,b,k)=>a+(b-a)*Math.min(1,k);
 // Santa (Christmas nights: the evenings of 24, 25 and 26 December, until the next morning; #santa forces it, for testing)
-function santaNight(){if(/santa/.test(location.hash))return true;const d=new Date(simMs-12*3600e3);return d.getMonth()===11&&d.getDate()>=24&&d.getDate()<=26}
+let santaOn=false;self.TestPanel&&TestPanel.add('Santa',{Santa:()=>{santaOn=!santaOn;if(santaOn){if(lastAlt>-.3)__preview(23);nextSpawn=0}return santaOn}},()=>{santaOn=false});   // test panel (#test)
+function santaNight(){if(santaOn||/santa/.test(location.hash))return true;const d=new Date(simMs-12*3600e3);return d.getMonth()===11&&d.getDate()>=24&&d.getDate()<=26}
 let santaGlow=null;
 function drawSanta(c,f,t){
   const dir=f.v>0?1:-1,dark='#0f0420',y=f.y+Math.sin(t*1.1+f.ph)*5;
@@ -482,7 +485,8 @@ function drawSanta(c,f,t){
 }
 // Fireworks (the nights of 31 December and 23 March, until the next morning; #fireworks forces it, for testing):
 // rockets rise from behind the hills and burst over the castle, on the flyers' canvas (behind the castle, like the flyers)
-function fireworksNight(){if(/fireworks/.test(location.hash))return true;const d=new Date(simMs-12*3600e3),m=d.getMonth(),n=d.getDate();return m===11&&n===31||m===2&&n===23}
+let fwOn=false;self.TestPanel&&TestPanel.add('Fireworks',{Fireworks:()=>{fwOn=!fwOn;if(fwOn){if(lastAlt>-.3)__preview(23);fwNext=0}return fwOn}},()=>{fwOn=false});   // test panel (#test)
+function fireworksNight(){if(fwOn||/fireworks/.test(location.hash))return true;const d=new Date(simMs-12*3600e3),m=d.getMonth(),n=d.getDate();return m===11&&n===31||m===2&&n===23}
 const FWCOL=[[255,214,120],[255,125,175],[195,155,255],[125,220,255],[255,115,95],[150,255,175],[255,246,232]];
 const fws=[];let fwNext=0,fwGlow=null;
 function fwStep(t,dt,night){
@@ -714,6 +718,7 @@ function wandFrame(dt){
 }
 // tapping the big "My Book Collection" book calls the ghost (sunset to sunrise)
 document.getElementById('bookHit').addEventListener('click',()=>{if(!ghost&&lastAlt<0){ghost={t:0,x:510,y:346,booed:false}}});
+self.TestPanel&&TestPanel.add('Ghost',{'Ghost (any time)':()=>{if(!ghost)ghost={t:0,x:510,y:346,booed:false}}});   // test panel (#test)
 document.getElementById('wandHit').addEventListener('click',()=>{
   if(wand)return;
   // during the fast day the same lift-swirl-flick pauses it (or carries on) instead of poofing
